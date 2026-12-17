@@ -1,0 +1,311 @@
+File 1: backend/config/settings.py
+
+High interview priority
+
+This is the main configuration file of your Django project. It controls installed applications, database connections, security, authentication, middleware and other settings.
+
+
+1. Imports and BASE_DIR
+
+Your code:
+
+    import os
+    from pathlib import Path
+    from datetime import timedelta
+    from dotenv import load_dotenv
+
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    load_dotenv(BASE_DIR / ".env")
+
+Understand these:
+
+    - os: Access environment variables.
+    - Path: Handle filesystem paths.
+    - timedelta: Configure JWT token lifetimes.
+    - load_dotenv: Loads variables from your .env file.
+    - BASE_DIR: Identifies your backend project directory.
+
+Why .env?
+
+To keep configuration and sensitive values outside your main Python code.
+
+
+2. Security settings
+
+    SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+    DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+    ALLOWED_HOSTS = [
+        host.strip()
+        for host in os.getenv("ALLOWED_HOSTS", "").split(",")
+        if host.strip()
+    ]
+
+    Setting          Purpose
+    ---------------------------------------------------------------
+    SECRET_KEY       Used for Django's cryptographic signing
+    DEBUG            Enables or disables debug mode
+    ALLOWED_HOSTS    Defines which hostnames can serve the application
+
+You also handle Render's hostname:
+
+    RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+    if RENDER_EXTERNAL_HOSTNAME:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+This adds the Render hostname to the allowed hosts list when deployed there.
+
+
+3. INSTALLED_APPS
+
+    INSTALLED_APPS = [
+        "django.contrib.admin",
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.sessions",
+        "django.contrib.messages",
+        "django.contrib.staticfiles",
+        "rest_framework",
+        "rest_framework_simplejwt.token_blacklist",
+        "drf_spectacular",
+        "corsheaders",
+        "accounts",
+        "projects",
+        "tasks",
+        "core",
+    ]
+
+This tells Django which applications and packages are enabled.
+
+Your important third-party packages:
+
+    - rest_framework: Django REST Framework.
+    - token_blacklist: Supports JWT refresh-token blacklisting.
+    - drf_spectacular: Generates API documentation.
+    - corsheaders: Handles Cross-Origin Resource Sharing.
+
+Your own Django apps:
+
+    - accounts
+    - projects
+    - tasks
+    - core
+
+
+4. MIDDLEWARE
+
+Middleware processes requests and responses as they travel through Django.
+
+Your important middleware:
+
+    Middleware                  Purpose
+    ----------------------------------------------------------------------
+    SecurityMiddleware          Security-related request/response handling
+    WhiteNoiseMiddleware        Serves static files
+    CorsMiddleware              Handles CORS headers
+    SessionMiddleware           Manages sessions
+    CommonMiddleware            Common request processing
+    CsrfViewMiddleware          CSRF protection
+    AuthenticationMiddleware    Attaches authenticated user information to requests
+    MessageMiddleware           Handles messages
+    XFrameOptionsMiddleware     Helps protect against clickjacking
+
+Remember: Middleware sits between the incoming request and Django's view processing.
+
+
+5. URL and WSGI configuration
+
+    ROOT_URLCONF = "config.urls"
+
+This tells Django where its main URL configuration is located.
+
+    WSGI_APPLICATION = "config.wsgi.application"
+
+This identifies the WSGI application callable.
+
+We'll study WSGI and ASGI separately in the next two files.
+
+
+6. Database configuration
+
+Very important
+
+Your code:
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": os.getenv("DB_NAME"),
+            "USER": os.getenv("DB_USER"),
+            "PASSWORD": os.getenv("DB_PASSWORD"),
+            "HOST": os.getenv("DB_HOST"),
+            "PORT": os.getenv("DB_PORT", "3306"),
+        }
+    }
+
+You configured MySQL as your database.
+
+    Setting     Purpose
+    ----------------------------------
+    ENGINE      Database backend
+    NAME        Database name
+    USER        Database username
+    PASSWORD    Database password
+    HOST        Database server address
+    PORT        Database port
+
+Your configuration supports MySQL locally and TiDB Cloud in production.
+
+You also included optional TLS configuration:
+
+    if os.getenv("DB_SSL_CA"):
+        DATABASES["default"]["OPTIONS"] = {
+            "ssl": {
+                "ca": os.getenv("DB_SSL_CA"),
+            }
+        }
+
+This enables SSL certificate configuration when a CA certificate path is provided.
+
+
+7. Password validation
+
+    AUTH_PASSWORD_VALIDATORS = [
+        # User attribute similarity
+        # Minimum length
+        # Common password check
+        # Numeric password check
+    ]
+
+You use Django's built-in password validators to enforce password-strength rules during password validation.
+
+
+8. Static files
+
+    STATIC_URL = "/static/"
+    STATIC_ROOT = BASE_DIR / "staticfiles"
+
+    - STATIC_URL: URL prefix for static files.
+    - STATIC_ROOT: Directory where collected static files are stored.
+
+You also configured WhiteNoise's compressed manifest storage:
+
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    }
+
+This supports compressed static-file delivery and manifest-based filenames.
+
+
+9. Custom user model
+
+    AUTH_USER_MODEL = "accounts.User"
+
+This tells Django to use your custom User model instead of its default User model.
+
+Your custom model extends AbstractUser.
+
+
+10. CORS configuration
+
+    CORS_ALLOWED_ORIGINS = [
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ALLOWED_ORIGINS",
+            "http://localhost:5173,http://localhost:5174",
+        ).split(",")
+        if origin.strip()
+    ]
+
+CORS stands for Cross-Origin Resource Sharing.
+
+Your React frontend and Django backend run on different origins during local development.
+
+CORS configuration allows requests from the frontend origins you explicitly permit.
+
+
+11. Django REST Framework configuration
+
+    REST_FRAMEWORK = {
+        "DEFAULT_AUTHENTICATION_CLASSES": [
+            "rest_framework_simplejwt.authentication.JWTAuthentication",
+        ],
+        "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+        "DEFAULT_PERMISSION_CLASSES": [
+            "rest_framework.permissions.IsAuthenticated",
+        ],
+    }
+
+Three important configurations:
+
+    - JWTAuthentication: Authenticates requests using JWT.
+    - AutoSchema: Generates API schema information.
+    - IsAuthenticated: Makes authentication required by default for DRF views, unless overridden.
+
+For example, your registration view explicitly uses AllowAny.
+
+
+12. JWT configuration
+
+    SIMPLE_JWT = {
+        "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+        "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+        "ROTATE_REFRESH_TOKENS": True,
+        "BLACKLIST_AFTER_ROTATION": True,
+    }
+
+    Setting                     Meaning
+    ---------------------------------------------------------------
+    Access lifetime             15 minutes
+    Refresh lifetime            7 days
+    Rotate refresh tokens       Issues a new refresh token during refresh
+    Blacklist after rotation    Blacklists the previous refresh token
+
+
+Important concepts to remember from settings.py
+
+    Concept            Purpose
+    ----------------------------------------------------
+    SECRET_KEY         Django cryptographic signing
+    DEBUG              Development/debug mode
+    ALLOWED_HOSTS      Permitted hostnames
+    INSTALLED_APPS     Enabled applications
+    Middleware         Request/response processing
+    DATABASES          Database configuration
+    AUTH_USER_MODEL    Custom user model
+    CORS               Cross-origin request permissions
+    REST_FRAMEWORK     DRF configuration
+    SIMPLE_JWT         JWT token settings
+    STATIC_ROOT        Collected static files
+
+--------------------------------------------
+2. What is ASGI?
+ASGI stands for Asynchronous Server Gateway Interface.
+
+It is a standard interface between Python web applications and ASGI-compatible servers.
+
+It supports asynchronous request handling and protocols such as HTTP and WebSocket.
+
+3. Why do we need it?
+It provides an entry point for running Django applications with ASGI-compatible servers, particularly when asynchronous capabilities are needed.
+
+4. Interview-ready answer
+"ASGI stands for Asynchronous Server Gateway Interface. It acts as an interface between Django and an ASGI-compatible server. In my project, asgi.py sets the Django settings module and creates the ASGI application using get_asgi_application()."
+
+2. What is WSGI?
+WSGI stands for Web Server Gateway Interface.
+It is a standard interface between Python web applications and traditional synchronous web servers.
+For example, Gunicorn can serve a Django application through its WSGI application.
+
+  3. Difference between ASGI and WSGI
+Important interview question
+WSGI	ASGI
+Web Server Gateway Interface	Asynchronous Server Gateway Interface
+Primarily synchronous	Supports synchronous and asynchronous handling
+Traditional HTTP request handling	HTTP and WebSocket support
+Example: Gunicorn WSGI worker	Example: Uvicorn
+
+4. Interview-ready answer
+"WSGI stands for Web Server Gateway Interface. It acts as an interface between Django and a traditional synchronous web server. In my project, wsgi.py sets the Django settings module and creates the WSGI application using get_wsgi_application()."
+If they ask: Why do you have both ASGI and WSGI?
+"Django supports both interfaces. WSGI is commonly used for traditional synchronous deployment, whereas ASGI supports asynchronous capabilities and WebSockets. I have both entry-point files in my Django configuration."
+  

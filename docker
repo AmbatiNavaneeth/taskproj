@@ -1,0 +1,473 @@
+FILE 4: backend/Dockerfile
+
+This file contains the instructions Docker uses to build and start your Django backend container.
+
+1. Understand your actual code
+
+FROM python:3.14-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
+
+----------------------------------------------------------------
+
+A. FROM
+
+FROM python:3.14-slim
+
+Specifies the base image.
+- Python 3.14 provides the Python runtime.
+- slim is a smaller version of the Python image.
+
+Why? We need Python installed inside the container to run Django.
+
+B. WORKDIR
+
+WORKDIR /app
+
+Sets /app as the working directory inside the container. All subsequent relative commands execute from this directory.
+
+C. COPY requirements.txt
+
+COPY requirements.txt .
+
+Copies your backend requirements file into the container's working directory.
+
+D. RUN
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+Installs the Python dependencies listed in requirements.txt. For example:
+- Django
+- Django REST Framework
+- SimpleJWT
+- Gunicorn
+- PyMySQL
+
+--no-cache-dir avoids retaining pip's downloaded package cache, helping reduce image size.
+
+E. COPY
+
+COPY . .
+
+Copies the remaining backend project files into the container. This includes your Django apps, configuration files and manage.py, subject to .dockerignore.
+
+F. EXPOSE
+
+EXPOSE 8000
+
+Documents that the backend listens on port 8000 inside the container.
+
+Important: EXPOSE does not publish the port to your computer by itself. Your Docker Compose configuration handles that.
+
+G. CMD — Most important
+
+CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
+
+This specifies the command executed when the backend container starts. It performs two operations:
+
+First:
+python manage.py migrate
+Applies pending database migrations.
+
+Second:
+python manage.py runserver 0.0.0.0:8000
+Starts the Django development server on port 8000.
+
+Why 0.0.0.0 instead of 127.0.0.1? Because the server must listen on the container's network interfaces so that other containers and your host computer can reach it through the published port.
+
+The && means the Django server starts only if migrations succeed.
+
+----------------------------------------------------------------
+
+2. Complete Docker build flow
+
+FROM (select Python base image)
+  -> WORKDIR (set working directory)
+  -> COPY + RUN (copy requirements and install dependencies)
+  -> COPY . . (copy backend application code)
+  -> CMD (run migrations and start Django)
+
+----------------------------------------------------------------
+
+3. Concepts to remember
+
+FROM — Base image
+WORKDIR — Working directory
+COPY — Copy files
+RUN — Execute commands during image build
+EXPOSE — Document container port
+CMD — Default startup command
+0.0.0.0 — Listen on all container interfaces
+&& — Run second command only if first succeeds
+
+----------------------------------------------------------------
+
+4. Interview-ready answer
+
+Interviewer: "Explain your backend Dockerfile."
+
+"I used Python 3.14 slim as the base image. First, I set the working directory to /app. Then I copied the requirements file and installed the dependencies. After that, I copied the backend application code, exposed port 8000 and configured the startup command to apply database migrations before starting the Django server.
+
+I used 0.0.0.0 so the backend can be accessed outside the container through Docker's port mapping."
+
+Backend Dockerfile completed.
+
+One technical distinction: Your Dockerfile uses Django's development server (runserver). It is suitable for your local assignment demonstration, but a production deployment should use a production-grade server such as Gunicorn or an ASGI server where appropriate.
+
+==================================================================
+
+FILE 5: frontend/Dockerfile
+
+This file contains instructions to build and run your React frontend inside a Docker container.
+
+1. Understand your actual code
+
+FROM node:22-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+
+RUN npm install
+
+COPY . .
+
+EXPOSE 5173
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+----------------------------------------------------------------
+
+A. FROM
+
+FROM node:22-alpine
+
+Specifies the base image.
+- Node.js 22 provides the JavaScript runtime.
+- Alpine is a lightweight Linux distribution.
+
+B. WORKDIR
+
+WORKDIR /app
+
+Sets /app as the working directory inside the container.
+
+C. COPY package files
+
+COPY package*.json ./
+
+Copies package.json and package-lock.json into the container.
+
+Why? These files contain frontend dependencies and their version information.
+
+D. RUN npm install
+
+RUN npm install
+
+Installs the dependencies required by your React application. For example:
+- React
+- React DOM
+- Axios
+- Vite
+- Lucide React
+
+E. COPY application code
+
+COPY . .
+
+Copies the remaining frontend source code and configuration files into the container, subject to .dockerignore.
+
+F. EXPOSE
+
+EXPOSE 5173
+
+Documents that the Vite development server uses port 5173 inside the container. Docker Compose publishes this port to your computer.
+
+G. CMD — Startup command
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+Starts the Vite development server.
+
+Breakdown:
+npm run dev — Starts Vite development server
+-- — Passes additional arguments to the npm script
+--host — Configures the host address
+0.0.0.0 — Allows access from outside the container
+
+----------------------------------------------------------------
+
+2. Backend Dockerfile vs Frontend Dockerfile
+
+Backend: Python 3.14-slim / Frontend: Node 22-alpine
+Backend: Installs Python dependencies / Frontend: Installs npm dependencies
+Backend: Runs Django / Frontend: Runs Vite
+Backend: Port 8000 / Frontend: Port 5173
+Backend: python manage.py runserver / Frontend: npm run dev
+
+----------------------------------------------------------------
+
+3. Interview-ready answer
+
+"Explain your frontend Dockerfile."
+
+"I used Node 22 Alpine as the base image because it provides a lightweight Node.js environment. I set the working directory to /app, copied the package files and installed the dependencies using npm install. Then I copied the frontend source code, exposed port 5173 and configured the startup command to run the Vite development server on 0.0.0.0 so it can be accessed outside the container."
+
+Frontend Dockerfile completed.
+
+==================================================================
+
+FILE 6: docker-compose.yml
+(Very high interview priority)
+
+This is where everything comes together.
+
+Your TaskFlow Compose configuration has three services:
+1. db — MySQL database.
+2. backend — Django REST Framework.
+3. frontend — React with Vite.
+
+We'll understand how these containers communicate, how environment variables are passed, how ports are mapped, how volumes preserve data and how depends_on works.
+
+Your actual command to start everything:
+
+cd C:\Users\ambat\Desktop\TaskFlow
+docker compose up --build
+
+This is one file you must be able to explain confidently without looking at your notes.
+
+----------------------------------------------------------------
+
+Purpose: Docker Compose allows you to define and manage multiple containers together.
+
+In TaskFlow, you have three services:
+1. MySQL — db — Port 3306 — Stores application data.
+2. Django — backend — Port 8000 — Handles APIs and business logic.
+3. React — frontend — Port 5173 — Displays the user interface.
+
+----------------------------------------------------------------
+
+1. Understand your actual configuration
+
+Your file starts with:
+
+services:
+
+This defines the containers or services that Docker Compose manages.
+
+----------------------------------------------------------------
+
+2. Database service — MySQL
+
+Your code:
+
+db:
+  image: mysql:8.4
+  container_name: taskflow-mysql
+  restart: unless-stopped
+
+Understand each property:
+image — Uses the MySQL 8.4 image
+container_name — Gives the container a fixed name
+restart — Restarts the container unless explicitly stopped
+
+Environment variables
+
+environment:
+  MYSQL_DATABASE: ...
+  MYSQL_USER: ...
+  MYSQL_PASSWORD: ...
+  MYSQL_ROOT_PASSWORD: ...
+
+These configure the MySQL database name and database users/passwords during initialization. Your backend receives the matching database credentials through its own environment configuration.
+
+Port mapping
+
+ports:
+  - "3306:3306"
+
+This follows the format: HOST_PORT:CONTAINER_PORT
+
+So MySQL's container port 3306 is accessible through port 3306 on your computer.
+
+Volume
+
+volumes:
+  - taskflow_mysql_data:/var/lib/mysql
+
+This is important. It creates persistent database storage. Even when the MySQL container is removed and recreated, its database data can remain in the named volume.
+
+Healthcheck
+
+healthcheck:
+  test: ["CMD", "mysqladmin", "ping", "-h", "localhost", ...]
+  interval: 10s
+  timeout: 5s
+  retries: 10
+
+This checks whether MySQL is responding.
+- interval: How frequently to check.
+- timeout: Maximum time for an individual check.
+- retries: Number of attempts before considering it unhealthy.
+
+----------------------------------------------------------------
+
+3. Backend service — Django
+
+Your code:
+
+backend:
+  build:
+    context: ./backend
+  container_name: taskflow-backend
+  restart: unless-stopped
+  ports:
+    - "8000:8000"
+
+Important properties:
+- build.context: Uses the backend directory to build the image using its Dockerfile.
+- container_name: Names the backend container.
+- ports: Maps host port 8000 to container port 8000.
+
+Environment configuration
+
+environment:
+  DJANGO_SECRET_KEY: ...
+  DEBUG: "True"
+  ALLOWED_HOSTS: ...
+  DB_NAME: ...
+  DB_USER: ...
+  DB_PASSWORD: ...
+  DB_HOST: db
+  DB_PORT: "3306"
+
+These values are passed into the Django container.
+
+One particularly important line:
+DB_HOST: db
+
+Why db instead of localhost? Because Docker Compose creates a shared network for its services. Containers can communicate using their service names.
+
+So your Django backend connects to MySQL using the hostname db and port 3306.
+
+depends_on
+
+depends_on:
+  db:
+    condition: service_healthy
+
+This tells Docker Compose to wait for the database healthcheck to pass before starting the backend. This avoids starting Django before MySQL is ready.
+
+----------------------------------------------------------------
+
+4. Frontend service — React
+
+Your code:
+
+frontend:
+  build:
+    context: ./frontend
+  container_name: taskflow-frontend
+  restart: unless-stopped
+  ports:
+    - "5173:5173"
+  depends_on:
+    - backend
+
+Explanation:
+- build.context: Builds the frontend image from the frontend directory.
+- container_name: Names the frontend container.
+- ports: Maps host port 5173 to container port 5173.
+- depends_on: Starts the backend service before the frontend service.
+
+Important distinction: Your frontend's short-form depends_on waits for the backend container to start, not necessarily for Django to become fully ready.
+
+----------------------------------------------------------------
+
+5. Named volume
+
+At the bottom:
+
+volumes:
+  taskflow_mysql_data:
+
+This declares the named volume used by MySQL. It helps preserve database data independently of the database container's lifecycle.
+
+Remember: docker compose down normally preserves named volumes. But docker compose down -v removes them, so don't use -v casually because it can delete your local database data.
+
+----------------------------------------------------------------
+
+6. How your three containers communicate
+
+Let's take an example: a user creates a task.
+1. React sends an API request to Django.
+2. Django receives the request on port 8000.
+3. Django validates and processes the task.
+4. Django connects to MySQL using hostname db.
+5. MySQL stores the task.
+6. Django returns a JSON response to React.
+
+The complete setup:
+MySQL — internal port 3306 — host port 3306
+Django — internal port 8000 — host port 8000
+React — internal port 5173 — host port 5173
+
+----------------------------------------------------------------
+
+7. Docker commands you must know
+
+Run these from: C:\Users\ambat\Desktop\TaskFlow
+
+docker compose up --build — Build images and start services
+docker compose up -d — Start services in background
+docker compose down — Stop and remove containers and network
+docker compose ps — View container status
+docker compose logs — View service logs
+docker compose build — Build images
+docker compose restart — Restart services
+docker compose down -v — Also remove named volumes (can delete database data)
+
+----------------------------------------------------------------
+
+8. Interview-ready answer
+
+Interviewer: "Explain your docker-compose.yml file."
+
+"In my TaskFlow application, I used Docker Compose to manage three services: MySQL, Django backend and React frontend.
+
+For the database, I used MySQL 8.4 with a named volume to preserve data and a healthcheck to verify database readiness.
+
+For the Django backend, I configured port 8000 and passed database credentials through environment variables. I used the database service name as DB_HOST because Docker Compose provides networking between containers.
+
+For the React frontend, I configured port 5173.
+
+I also used depends_on to control the service startup order. Finally, I can build and start the complete application using docker compose up --build."
+
+docker-compose.yml completed.
+
+----------------------------------------------------------------
+
+9. Important Docker concepts to remember
+
+Docker image — Template used to create containers
+Docker container — Running instance of an image
+Docker Compose — Manages multiple services
+Service — A component defined in Compose
+Port mapping — Connects host and container ports
+Volume — Persistent data storage
+Healthcheck — Checks service readiness
+Environment variables — Pass configuration to containers
+Docker network — Allows container-to-container communication
+depends_on — Controls startup dependencies
+
+One security point: Your Compose file currently contains development credentials and a development Django secret. Explain these as local assignment configuration, not production secrets. Production credentials should be supplied securely through deployment environment variables.

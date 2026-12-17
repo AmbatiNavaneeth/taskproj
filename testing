@@ -1,0 +1,36 @@
+WHAT IS A POWERSHELL SCRIPT?
+
+A PowerShell script is a file containing commands that Windows PowerShell can execute. The .ps1 extension represents a PowerShell script.
+
+You run your testing script using: cd C:\Users\ambat\Desktop\TaskFlow .\test-all.ps1
+
+THE 9 CHECKS IN YOUR SCRIPT
+
+Docker services startup — starts all Docker services Command: docker compose up -d Starts the containers in detached mode (running in the background).
+MySQL database connection — checks whether MySQL responds Command: docker compose exec -T db mysqladmin ping ...
+Django system check — checks Django configuration and database Command: python manage.py check --database default
+Database migrations check — checks for unapplied migrations Command: python manage.py migrate --check --noinput Checks without actually applying them.
+Backend automated tests — executes Django tests Command: python manage.py test
+Frontend ESLint — checks frontend code quality Command: npm.cmd run lint
+Frontend production build — verifies frontend can build Command: npm.cmd run build Builds the production frontend bundle using Vite.
+Backend HTTP check — checks backend availability URL checked: http://localhost:8000/admin/login/
+Frontend HTTP check — checks frontend availability URL checked: http://localhost:5173/
+
+FINAL TEST REPORT
+
+Your script calculates the results: $Passed = @($Results | Where-Object { $.Status -eq "PASS" }).Count $Failed = @($Results | Where-Object { $.Status -eq "FAIL" }).Count $Total = $Results.Count
+
+Then it displays the final report: if ($Failed -eq 0) { Write-Host "ALL TESTS PASSED!" exit 0 } else { Write-Host "SOME TESTS FAILED." exit 1 }
+
+If no tests fail, it exits with code 0.
+If any test fails, it exits with code 1.
+
+CONCEPTS TO REMEMBER
+
+.ps1 = PowerShell script Function = reusable block of commands param() = defines function parameters $PSScriptRoot = script's directory $LASTEXITCODE = external command exit code try/catch/finally = error handling Push-Location = temporarily changes directory Pop-Location = restores previous directory Invoke-WebRequest = sends HTTP request PSCustomObject = creates a custom PowerShell object Format-Table = displays results as a table exit 0 = successful script exit exit 1 = failure script exit
+
+INTERVIEW-READY ANSWER
+
+Interviewer: "How did you test your TaskFlow application?"
+
+"I created a PowerShell automation script called test-all.ps1 to verify the complete application. It performs nine checks. First, it starts the Docker services and verifies the MySQL database connection. Then it runs Django system checks, checks pending migrations and executes backend automated tests. For the frontend, it runs ESLint and creates a production build. Finally, it checks whether both the backend and frontend are accessible through HTTP requests. At the end, it generates a report showing the passed and failed checks."

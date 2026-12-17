@@ -1,0 +1,759 @@
+SERIALIZERS — FILE 1: accounts/serializers.py
+
+Your actual code:
+
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+from .models import User
+
+class RegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(
+        write_only=True,
+        validators=[validate_password]
+    )
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "email", "password"]
+
+    def create(self, validated_data):
+        return User.objects.create_user(**validated_data)
+
+----------------------------------------------------------------
+
+1. Understand each part
+
+Imports
+
+from django.contrib.auth.password_validation import validate_password
+Imports Django's built-in password validation function. It checks passwords against the password validators configured in your settings.py.
+
+from rest_framework import serializers
+Imports Django REST Framework's serializer functionality.
+
+from .models import User
+Imports your custom User model from accounts/models.py.
+
+RegisterSerializer
+
+class RegisterSerializer(serializers.ModelSerializer):
+You created a serializer class that inherits from ModelSerializer. It automatically generates serializer fields based on your User model.
+
+Password field
+
+password = serializers.CharField(
+    write_only=True,
+    validators=[validate_password]
+)
+
+Two important properties:
+- write_only=True: Password is accepted as input but not returned in API responses.
+- validators=[validate_password]: Django validates the password according to configured password rules.
+
+Meta class
+
+class Meta:
+    model = User
+    fields = ["id", "username", "email", "password"]
+
+model = User tells Django which model this serializer works with.
+fields specifies which fields should be included in the serializer.
+
+For registration, you're accepting username, email and password, and including the generated user ID in the serializer output.
+
+Create method
+
+def create(self, validated_data):
+    return User.objects.create_user(**validated_data)
+
+This is the most important part of your registration serializer.
+- validated_data contains the data that passed validation.
+- create_user() creates the user and hashes the password.
+- **validated_data unpacks the dictionary into keyword arguments.
+
+For example, conceptually:
+
+User.objects.create_user(
+    username="rahul",
+    email="rahul@example.com",
+    password="ExamplePassword123!"
+)
+
+This is why you should not replace create_user() with a normal objects.create() call for password-based registration: create_user() handles password hashing.
+
+----------------------------------------------------------------
+
+2. Concepts you must understand
+
+ModelSerializer — Serializer connected to a Django model
+CharField — Defines a string field
+write_only — Input only, not output
+Validators — Check whether data is valid
+validate_password — Django password validation
+Meta — Serializer configuration
+validated_data — Data that passed validation
+create() — Custom object creation logic
+create_user() — Creates a user with a hashed password
+** — Unpacks dictionary values into keyword arguments
+
+----------------------------------------------------------------
+
+3. Important things the interviewer could investigate
+
+Understand these distinctions:
+- Password validation and password hashing are two different operations.
+- write_only=True protects the password from appearing in the serializer response; it does not hash the password.
+- create_user() performs password hashing.
+- ModelSerializer provides default creation behaviour, but you override create() because you need secure user creation.
+
+File 1 completed — code walkthrough.
+
+==================================================================
+
+FILE 2: projects/serializers.py
+
+1. Project serializers
+
+Your code has two serializers:
+- ProjectMemberSerializer
+- ProjectSerializer
+
+A. Imports
+
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+from .models import Project
+
+User = get_user_model()
+
+get_user_model() retrieves the custom User model configured in Django settings. In your case, it retrieves accounts.User. You use it instead of directly importing the default Django User model.
+
+B. ProjectMemberSerializer
+
+class ProjectMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "username"]
+
+This serializer converts user objects into JSON containing only:
+- User ID
+- Username
+
+For example, a member could be represented as:
+{
+    "id": 5,
+    "username": "rahul"
+}
+
+Why not return the entire user object? Because the project frontend only needs the member's ID and username for this representation.
+
+C. ProjectSerializer — this is the main serializer.
+
+Owner field
+
+owner = serializers.ReadOnlyField(source="owner.username")
+
+Normally, the owner field represents a User relationship. But you use source="owner.username" to return only the owner's username.
+
+For example:
+{
+    "owner": "nav"
+}
+
+ReadOnlyField means the frontend cannot modify this field through this serializer.
+
+Members field
+
+members = serializers.SerializerMethodField()
+
+This allows you to define your own logic for generating the members' output. Django REST Framework automatically looks for:
+
+def get_members(self, obj):
+
+Your implementation:
+
+def get_members(self, obj):
+    return [
+        {
+            "id": member.id,
+            "username": member.username
+        }
+        for member in obj.members.all()
+    ]
+
+Let's break it down:
+- obj represents the current Project instance.
+- obj.members.all() retrieves all users associated with that project.
+- The list comprehension extracts each member's ID and username.
+
+Example: Suppose your project has Nav and Rahul as members. This method returns a list containing both users.
+
+D. Nested serializer
+
+member_details = ProjectMemberSerializer(
+    source="members",
+    many=True,
+    read_only=True
+)
+
+This uses your previously created ProjectMemberSerializer. Understand the three important properties:
+
+ProjectMemberSerializer — Defines how each member is represented
+source="members" — Gets the data from the Project's members relationship
+many=True — Handles multiple member objects
+read_only=True — Only returns data; cannot update members through this field
+
+Notice that your serializer currently exposes members twice:
+- members through your custom get_members() method.
+- member_details through a nested serializer.
+
+Both provide member IDs and usernames. This is redundant, but understand that it is how your current API is designed.
+
+E. Meta class
+
+class Meta:
+    model = Project
+    fields = [
+        "id",
+        "name",
+        "description",
+        "owner",
+        "members",
+        "member_details",
+        "created_at",
+        "updated_at",
+    ]
+
+This tells DRF:
+- Which model to serialize: Project.
+- Which fields to include in API responses.
+
+Then:
+
+read_only_fields = [
+    "id",
+    "owner",
+    "members",
+    "member_details",
+    "created_at",
+    "updated_at",
+]
+
+These fields cannot be modified through incoming data using this serializer. The name and description fields remain writable.
+
+Your view logic must handle setting the owner and managing project members separately. We'll verify that when we study projects/views.py.
+
+----------------------------------------------------------------
+
+2. Important concepts from this file
+
+get_user_model() — Gets configured custom User model
+ReadOnlyField — Displays data without accepting updates
+source — Specifies which model attribute to retrieve
+SerializerMethodField — Generates custom serializer output
+get_members() — Method used by SerializerMethodField
+obj — Current model instance
+many=True — Serializes multiple objects
+Nested serializer — Uses one serializer inside another
+read_only_fields — Makes specified fields read-only
+List comprehension — Creates a list from an iterable
+
+----------------------------------------------------------------
+
+3. Trace the data flow
+
+Project model (database project and its members)
+  -> ProjectSerializer (converts model data into JSON-compatible data)
+  -> JSON API response (project name, owner username, members and timestamps)
+  -> React frontend (displays project information)
+
+File 2 walkthrough completed.
+
+==================================================================
+
+FILE 3: tasks/serializers.py
+
+This is probably the most important serializer in your TaskFlow project because it contains custom business validation.
+
+1. Understand the code
+
+A. Imports
+
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+from .models import Task
+from projects.models import Project
+
+User = get_user_model()
+
+- get_user_model() retrieves your custom User model.
+- serializers provides DRF serializer functionality.
+- Task is your task database model.
+- Project is imported because tasks belong to projects.
+
+B. created_by field
+
+created_by = serializers.ReadOnlyField(
+    source="created_by.username")
+
+This returns the username of the user who created the task.
+
+For example:
+{
+    "created_by": "nav"
+}
+
+Why read-only? The frontend should not be allowed to change the task creator by sending another user ID. Your backend view determines who creates the task.
+
+C. project field
+
+project = serializers.PrimaryKeyRelatedField(
+    queryset=Project.objects.all())
+
+This is important. PrimaryKeyRelatedField allows the frontend to send the project ID instead of the complete project object.
+
+Example:
+{
+    "project": 3
+}
+
+Django looks up Project with ID 3 and converts it into a Project model instance. The queryset also validates that the referenced project exists.
+
+D. assignee field
+
+assignee = serializers.PrimaryKeyRelatedField(
+    queryset=User.objects.all(),
+    required=False,
+    allow_null=True)
+
+This allows the frontend to assign a task using a user ID. Understand these three properties:
+
+queryset — Determines which users can be looked up
+required=False — Field can be omitted
+allow_null=True — Field can explicitly contain null
+
+Example: A task can be created without assigning it to anybody.
+{
+    "title": "Build dashboard",
+    "project": 3,
+    "assignee": null
+}
+
+The serializer allows it. Your model also has null=True and blank=True for this field.
+
+E. Meta class
+
+class Meta:
+    model = Task
+
+Specifies that this serializer works with your Task model.
+
+fields = [
+    "id",
+    "title",
+    "description",
+    "project",
+    "created_by",
+    "assignee",
+    "priority",
+    "status",
+    "due_date",
+    "created_at",
+    "updated_at",
+]
+
+Specifies the fields included in the API representation.
+
+read_only_fields = [
+    "id",
+    "created_by",
+    "created_at",
+    "updated_at",
+]
+
+These fields cannot be changed through incoming serializer data.
+
+----------------------------------------------------------------
+
+2. The most important part — validate()
+(High interview priority)
+
+Your code:
+
+def validate(self, attrs):
+    project = attrs.get(
+        "project",
+        self.instance.project if self.instance else None
+    )
+    assignee = attrs.get(
+        "assignee",
+        self.instance.assignee if self.instance else None
+    )
+
+First understand attrs. attrs contains the incoming data that has already passed individual field validation. Your code retrieves the project and assignee.
+
+Why use self.instance?
+- When creating a new task, self.instance is normally absent.
+- When updating an existing task, self.instance contains the existing Task object.
+
+This allows your validation to consider existing values when an update only changes some fields.
+
+A. Prevent moving a task to another project
+
+Your code:
+
+if (
+    self.instance
+    and "project" in attrs
+    and project.id != self.instance.project_id
+):
+    raise serializers.ValidationError({
+        "project": "An existing task cannot be moved to another project."
+    })
+
+Let's understand with an example. Suppose Task 10 belongs to Project 1. Someone tries to update it and move it to Project 2.
+
+Your serializer checks:
+1. Is this an existing task?
+2. Was a project field submitted?
+3. Is the submitted project different from the existing project?
+
+When all three conditions are true, it rejects the request.
+
+Why is this useful? It prevents an existing task from being transferred between projects through this serializer.
+
+B. Validate the assignee
+
+Your code:
+
+if project and assignee:
+    is_member = (
+        project.owner_id == assignee.id
+        or project.members.filter(id=assignee.id).exists()
+    )
+
+This is particularly important. You check whether the assignee is either:
+- The project owner.
+- A member of that project.
+
+Example — Project: TaskFlow, Owner: Nav, Members: Rahul, Priya
+
+Assignee Nav -> Allowed
+Assignee Rahul -> Allowed
+Assignee Priya -> Allowed
+Another user outside project -> Rejected
+
+Why do you use .exists()? It checks whether a matching member exists and returns a Boolean (True or False).
+
+If the user is not a member or owner:
+
+raise serializers.ValidationError({
+    "assignee": "Assignee must belong to this project."
+})
+
+The validation fails, and the invalid assignment is not saved through this serializer.
+
+Finally:
+
+return attrs
+
+Returns the validated data so DRF can continue processing it.
+
+----------------------------------------------------------------
+
+3. Understand the complete flow
+
+React frontend (sends task details and project/user IDs)
+  -> TaskSerializer (validates field types and related object IDs)
+  -> Custom validate() (checks project transfer and assignee membership)
+  -> Django Task model (validated data can be saved to the database)
+
+One distinction to remember: the serializer validates data consistency. Your PBAC implementation in core/permissions.py controls whether the user is authorized to perform the action.
+
+----------------------------------------------------------------
+
+4. Concepts from this file
+
+PrimaryKeyRelatedField — References related objects using IDs
+queryset — Defines available related objects
+required=False — Field may be omitted
+allow_null=True — Field may be null
+self.instance — Existing object during update
+attrs — Incoming validated field data
+validate() — Object-level custom validation
+.exists() — Checks whether a matching record exists
+ValidationError — Rejects invalid data
+ReadOnlyField — Output-only field
+source — Retrieves a related attribute
+
+File 3 walkthrough completed.
+
+----------------------------------------------------------------
+
+5. What you must be able to explain
+
+Before moving on, make sure these three points are clear:
+1. Why did you use PrimaryKeyRelatedField for project and assignee?
+2. Why did you use self.instance inside validate()?
+3. How does your serializer prevent assigning a task to someone outside the project?
+
+==================================================================
+
+FILE 4: core/serializers.py
+
+This file handles Activity data in your TaskFlow application.
+
+1. Your actual code
+
+from rest_framework import serializers
+from .models import Activity
+
+class ActivitySerializer(serializers.ModelSerializer):
+    user_name = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        default=None
+    )
+    task_title = serializers.CharField(
+        source="task.title",
+        read_only=True,
+        default=None
+    )
+
+    class Meta:
+        model = Activity
+        fields = [
+            "id",
+            "project",
+            "task",
+            "task_title",
+            "user",
+            "user_name",
+            "action",
+            "description",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+----------------------------------------------------------------
+
+2. Understand each part
+
+A. Import Activity model
+
+from .models import Activity
+
+You're importing the Activity model from core/models.py.
+
+B. user_name field
+
+user_name = serializers.CharField(
+    source="user.username",
+    read_only=True,
+    default=None
+)
+
+This retrieves the username from the related User model.
+
+For example, instead of returning just a user ID, your API can return:
+{
+    "user_name": "rahul"
+}
+
+- CharField: Represents text.
+- source="user.username": Retrieves the related user's username.
+- read_only=True: Cannot be modified through incoming data.
+- default=None: Provides a fallback when a value is unavailable.
+
+C. task_title field
+
+task_title = serializers.CharField(
+    source="task.title",
+    read_only=True,
+    default=None
+)
+
+This retrieves the task title from the related Task model.
+
+For example:
+{
+    "task_title": "Create Login Page"
+}
+
+Your Activity model allows the task reference to become NULL when the task is deleted. In that case, there may be no task title to display.
+
+D. Meta class
+
+class Meta:
+    model = Activity
+
+Connects the serializer to your Activity model.
+
+fields = [
+    "id",
+    "project",
+    "task",
+    "task_title",
+    "user",
+    "user_name",
+    "action",
+    "description",
+    "created_at",
+]
+
+Defines the fields returned by the serializer.
+
+E. Important: read_only_fields
+
+read_only_fields = fields
+
+This is worth remembering. It makes every field in the serializer read-only. That means this serializer is designed for displaying activity information, not accepting user input to create or update Activity records.
+
+We will verify how activity records are actually created when we study your views.
+
+----------------------------------------------------------------
+
+3. Concepts from this file
+
+CharField — Serializer field for text
+source — Retrieves an attribute from a related object
+read_only=True — Output only
+default=None — Fallback value
+read_only_fields — Makes specified model fields read-only
+ActivitySerializer — Converts Activity model data into API output
+
+----------------------------------------------------------------
+
+4. Example activity response
+
+Your API can return activity information in this structure:
+
+{
+    "id": 1,
+    "project": 2,
+    "task": 5,
+    "task_title": "Create Login Page",
+    "user": 3,
+    "user_name": "rahul",
+    "action": "TASK_CREATED",
+    "description": "Rahul created a new task",
+    "created_at": "2026-12-17T10:30:00Z"
+}
+
+This is an illustrative example, not a response retrieved from your running application.
+
+==================================================================
+
+ALL 4 SERIALIZER FILES COVERED
+
+What we've completed:
+
+accounts/serializers.py — User registration and password handling
+projects/serializers.py — Project and member representation
+tasks/serializers.py — Task data and custom validation
+core/serializers.py — Activity representation
+
+==================================================================
+
+SERIALIZERS — 15 INTERVIEW QUESTIONS AND ANSWERS
+
+1. What is a serializer in Django REST Framework?
+
+A serializer converts complex data, such as Django model instances, into JSON-compatible data that the frontend can understand. It also validates incoming data before it is saved to the database.
+
+2. What is ModelSerializer?
+
+ModelSerializer is a DRF class that automatically generates serializer fields based on a Django model. It reduces boilerplate code because we specify the model and fields inside the Meta class.
+
+3. Difference between Serializer and ModelSerializer?
+
+- Serializer: We define fields and validation manually.
+- ModelSerializer: Automatically generates fields based on a model.
+
+I mainly used ModelSerializer in TaskFlow because most of my API data is connected to Django models.
+
+4. How do you securely store user passwords?
+
+In my RegisterSerializer, I override the create() method and use User.objects.create_user(**validated_data). Django's create_user() hashes the password before storing it in the database instead of storing the original password.
+
+5. What is write_only=True?
+
+It means a field accepts incoming data but is not included in the serialized output. In my RegisterSerializer, I used it for the password field so that the password is not returned in the API response.
+
+6. What is PrimaryKeyRelatedField?
+
+It allows us to handle relationships using the primary key of another model instead of sending the entire related object. In my TaskSerializer, I used it for project and assignee fields. The frontend sends their IDs, and DRF resolves them into model instances using the provided querysets.
+
+7. What is the purpose of source?
+
+source specifies which model attribute should be used to populate a serializer field.
+
+For example:
+
+owner = serializers.ReadOnlyField(
+    source="owner.username")
+
+Instead of returning the complete owner object, it returns the owner's username.
+
+8. What is SerializerMethodField?
+
+It allows us to create a custom serializer field using a Python method. In my ProjectSerializer, I used it to return the project members' IDs and usernames through get_members().
+
+9. What is a nested serializer? Why do we use many=True?
+
+A nested serializer allows us to represent related model objects inside another serializer's output. In my ProjectSerializer, I used ProjectMemberSerializer to display member details. I used many=True because a project can have multiple members.
+
+10. How does custom validation work in your TaskSerializer?
+
+I overrode the validate() method to implement additional business rules. First, I check whether an existing task is being moved to another project. Then I verify whether the assigned user is either the project owner or a project member. If these conditions are violated, I raise a ValidationError.
+
+11. What is self.instance in a serializer?
+
+self.instance represents an existing model object when the serializer is used for updating. In my TaskSerializer, I used it to retrieve the existing project's ID and assignee when validating updates. During creation, there is normally no existing instance.
+
+12. Why did you use required=False and allow_null=True for assignee?
+
+required=False allows the frontend to omit the assignee field, whereas allow_null=True allows it to explicitly send NULL. I used both because a task can exist without being assigned to anyone.
+
+13. What is the difference between read-only and write-only fields?
+
+- Read-only: Included in API responses but cannot be modified through incoming data.
+- Write-only: Accepted as input but excluded from API responses.
+
+In TaskFlow, created_by is read-only and password is write-only.
+
+14. Why did you make all ActivitySerializer fields read-only?
+
+I used:
+
+read_only_fields = fields
+
+This makes all the listed fields read-only. The serializer is intended for displaying activity information rather than creating or updating activity records through incoming serializer data.
+
+15. What is the difference between validation and authorization?
+
+This is a very important question for your assignment.
+
+Validation checks whether the submitted data is correct and follows business rules.
+
+Authorization checks whether the current user has permission to perform an action.
+
+In TaskFlow, serializers validate task data, such as whether an assignee belongs to a project. My centralized PBAC implementation controls whether owners and members are allowed to perform particular actions.
+
+==================================================================
+
+FINAL REVISION — REMEMBER THESE CODE EXAMPLES
+
+ModelSerializer — Model-based serialization
+create_user() — Creates user with hashed password
+write_only=True — Input only
+ReadOnlyField — Output only
+PrimaryKeyRelatedField — Foreign-key handling
+SerializerMethodField — Custom output
+source — Access related attributes
+many=True — Multiple related objects
+is_valid() — Validate input
+validated_data — Validated values
+self.instance — Existing object
+validate() — Custom validation
+ValidationError — Reject invalid data

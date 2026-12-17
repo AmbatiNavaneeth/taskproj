@@ -1,8 +1,284 @@
-# TaskFlow – Project Interview Answers
+1. EXPLAIN YOUR COMPLETE PROJECT ARCHITECTURE
 
-## A. Project-Related Questions
+React + Vite — Frontend, forms, dashboard and state management
+Django REST Framework — APIs, serializers, views and PBAC authorization
+MySQL / TiDB Cloud — Persistent database storage
 
-**1. Explain your TaskFlow project.**
+==================================================================
+
+2. YOUR 2-MINUTE PROJECT EXPLANATION
+(Practise this answer aloud)
+
+"My project is TaskFlow, a full-stack project management application developed using React, Django REST Framework and MySQL.
+
+The application allows users to register and log in, create projects, collaborate with team members and manage tasks.
+
+On the frontend, I used React with hooks such as useState, useEffect and useMemo. I used Axios to communicate with the backend through REST APIs.
+
+For the backend, I used Django REST Framework. I organized the application into separate apps for accounts, projects, tasks and core functionality. I used serializers for data validation and Django ORM for database operations.
+
+One important feature I implemented is centralized Policy-Based Access Control. I separated the authorization rules into a JSON file and implemented a Python evaluator to check permissions.
+
+Project owners can manage their projects, add or remove members and delete tasks. Both owners and members can create and update tasks, subject to the configured validation and authorization rules.
+
+I also implemented JWT authentication, activity tracking, task filtering, searching and pagination.
+
+Finally, I containerized the application using Docker Compose and tested it using an automated PowerShell script covering backend tests, database checks, frontend linting, production build and HTTP availability."
+
+==================================================================
+
+1. Why did you choose React, Django REST Framework and MySQL?
+
+"I chose React for the frontend because it provides a component-based architecture and makes it easier to manage dynamic UI updates using state and hooks.
+
+I chose Django REST Framework for the backend because it provides built-in support for REST APIs, serializers, authentication and request handling.
+
+I selected MySQL because TaskFlow has relational data, such as users, projects, members and tasks. MySQL supports primary keys, foreign keys and many-to-many relationships, which suited my database design."
+
+Possible follow-up: Why didn't you use Django templates?
+
+"I wanted to keep the frontend and backend separate. React handles the user interface, while Django REST Framework handles the business logic and APIs. This separation also makes frontend development more flexible."
+
+----------------------------------------------------------------
+
+2. Explain your database design.
+
+"I designed the database using four main models: User, Project, Task and Activity.
+
+The User model stores account information.
+
+The Project model stores project details, its owner and members. I used a ForeignKey for the owner and ManyToManyField for members.
+
+The Task model stores task details, including title, description, priority, status, creator and assignee. Each task belongs to one project through a ForeignKey.
+
+The Activity model stores actions performed within projects, such as task creation, updates and member changes.
+
+I used CASCADE and SET_NULL depending on how I wanted related records to behave when a referenced record was deleted."
+
+----------------------------------------------------------------
+
+3. Explain your PBAC architecture.
+
+policies.json — Defines authorization rules
+permissions.py — Loads and evaluates conditions
+authorize() — Returns True or False
+Django Views — Allows or rejects the operation
+
+"One important feature of my assignment is centralized Policy-Based Access Control.
+
+I separated the authorization rules into policies.json and implemented the evaluation logic in permissions.py.
+
+The authorize function accepts the current user, requested action and resource. It loads the corresponding policy and evaluates the conditions.
+
+I used all when every condition must be satisfied and any when at least one condition is sufficient.
+
+For example, project owners and members can create tasks, but only project owners can delete tasks.
+
+This keeps authorization logic centralized rather than repeating permission checks throughout the application."
+
+----------------------------------------------------------------
+
+4. What were your biggest technical challenges?
+
+"One of the biggest challenges was implementing permissions correctly for project owners and members.
+
+For example, both owners and members should be able to create and update tasks, but only owners should be allowed to delete tasks.
+
+I addressed this by implementing centralized PBAC policies and evaluating them in the backend before performing protected operations.
+
+Another challenge was maintaining correct relationships between projects, tasks and users. I handled this using ForeignKey and ManyToManyField relationships and additional serializer validation.
+
+I also worked on configuring Docker so that the frontend, backend and MySQL database could communicate properly."
+
+----------------------------------------------------------------
+
+5. How did you debug and resolve errors?
+
+"When I encountered an issue, I first checked the frontend error messages and browser network requests to identify the failing API.
+
+Then I checked the Django backend logs and serializer validation errors to understand the problem.
+
+For Docker-related issues, I used Docker Compose logs and checked the container status.
+
+I also used automated Django tests and frontend linting to identify problems and verify fixes.
+
+After resolving issues, I retested the affected functionality to ensure it was working correctly."
+
+----------------------------------------------------------------
+
+6. How did you test your application?
+
+"I created an automated PowerShell script called test-all.ps1 to verify the application.
+
+It performs nine checks.
+
+First, it starts the Docker services and verifies the MySQL connection.
+
+Then it performs Django system checks, migration checks and backend automated tests.
+
+For the frontend, it runs ESLint and a production build.
+
+Finally, it checks the HTTP availability of both the backend and frontend.
+
+In my successful test run, all nine checks passed, including 29 backend tests."
+
+Remember: Be ready to explain what each of those nine checks actually verifies.
+
+----------------------------------------------------------------
+
+7. What would you improve in your project in the future?
+
+"There are a few improvements I would make.
+
+First, I would divide my large React App component into smaller reusable components to improve maintainability.
+
+Second, I would improve the task assignment interface by displaying member names instead of requiring users to enter user IDs.
+
+Third, I would implement automatic access-token refresh handling in the frontend when an access token expires.
+
+I would also improve activity tracking, add more comprehensive automated tests and strengthen the production deployment configuration."
+
+This is a good answer because these are realistic improvements based on your current implementation.
+
+----------------------------------------------------------------
+
+8. Which parts did you implement yourself?
+(Answer honestly)
+
+"I worked on the complete TaskFlow application, including the React frontend, Django REST Framework backend, database models, API integration, authentication, task management and PBAC implementation.
+
+I also configured Docker Compose, deployment and automated testing.
+
+I used documentation and development tools when needed, but I made sure to understand, test and debug the implementation. I can explain the architecture and the important code flows."
+
+Don't claim that you wrote every single line without assistance if that isn't true. The panel is more interested in whether you genuinely understand and can defend the implementation.
+
+----------------------------------------------------------------
+
+9. How did you deploy your application?
+
+"I deployed the React frontend using Vercel and the Django backend using Render.
+
+For the production database, I used TiDB Cloud, which provides MySQL-compatible database connectivity.
+
+I configured the database credentials and application settings using environment variables.
+
+I also configured allowed hosts and CORS so that the deployed React frontend could communicate with the Django backend.
+
+I used Docker Compose for local containerized development and testing."
+
+Your deployed application:
+- Frontend: TaskFlow
+- Backend: Backend
+- API documentation: Swagger API docs
+- GitHub: TaskFlow repository
+
+----------------------------------------------------------------
+
+10. What happens when a user creates a task, from frontend to database?
+(Extremely important — understand this flow)
+
+"When a user fills in the task form and clicks Create Task, the React frontend calls the saveTask function.
+
+It prepares the task data as a payload and sends a POST request through Axios.
+
+The Axios request interceptor automatically attaches the JWT access token to the Authorization header.
+
+The request reaches Django through URL routing and is handled by TaskViewSet.
+
+First, the TaskSerializer validates the submitted data, including whether the project and assignee exist and whether the assignee belongs to that project.
+
+Then perform_create checks whether the current user is authorized through the PBAC authorize function.
+
+If permission is granted, the serializer saves the task and automatically assigns the logged-in user as its creator.
+
+The Django ORM stores the task in MySQL, and the activity logging function records the task creation.
+
+Finally, Django returns a response to React, and the frontend refreshes the workspace to display the newly created task."
+
+Complete request flow:
+1. React saveTask()
+2. Axios API POST + JWT interceptor
+3. Django URL routing
+4. TaskViewSet
+5. TaskSerializer validation
+6. PBAC authorize()
+7. Django ORM -> MySQL
+8. Activity logging
+9. JSON response -> React state update
+
+----------------------------------------------------------------
+
+11. What is the difference between authentication and authorization?
+
+"Authentication verifies who the user is, whereas authorization checks what the authenticated user is allowed to do.
+
+In my TaskFlow project, I use JWT authentication to verify users when they log in. For authorization, I implemented PBAC to check whether the user is a project owner or member before allowing particular operations."
+
+Remember:
+- Authentication = Who are you?
+- Authorization = What can you do?
+
+----------------------------------------------------------------
+
+12. Why do you need serializers when you already have models?
+
+"Models define the database structure and relationships, whereas serializers handle converting model data into JSON-compatible data and validating incoming API data.
+
+In my TaskFlow project, I use models to define users, projects and tasks. I use serializers to validate the data received from the React frontend before saving it to the database."
+
+----------------------------------------------------------------
+
+13. What happens if two users try to update the same task simultaneously?
+
+"If two users update the same task at nearly the same time, one update may overwrite the other. This is commonly known as a concurrent update or lost update problem.
+
+My current implementation does not have dedicated conflict detection for simultaneous updates. To handle this more reliably, I could implement optimistic locking using a version field or use database transactions with row-level locking."
+
+Important: Don't claim you have already implemented concurrency control.
+
+----------------------------------------------------------------
+
+14. How would you handle 10,000 tasks efficiently?
+
+"If the application has thousands of tasks, loading all the records at once can affect performance.
+
+I have already implemented pagination in my TaskViewSet, with a default page size of 10 and a maximum of 50.
+
+I would further improve performance by using database indexes on frequently filtered fields, server-side filtering and searching, and query optimization using select_related or prefetch_related where appropriate."
+
+----------------------------------------------------------------
+
+15. What happens if the database becomes unavailable?
+
+"If the database becomes unavailable, Django cannot complete database operations, so API requests that depend on the database may fail.
+
+I would handle database connection errors gracefully and return an appropriate service-unavailable response instead of exposing internal errors.
+
+I would also monitor database health and use appropriate recovery and retry mechanisms. In my Docker Compose setup, I configured a MySQL healthcheck so the backend waits for the database to become healthy before starting."
+
+----------------------------------------------------------------
+
+QUICK REVISION
+
+Authentication vs authorization = Identity vs permissions
+Models vs serializers = Database structure vs conversion and validation
+Concurrent updates = Lost update problem
+10,000 tasks = Pagination, indexing, query optimization
+Database unavailable = Error handling, healthchecks, recovery
+
+One extra question worth preparing: "Why did you use Django ORM instead of raw SQL?"
+
+"I used Django ORM because it allows me to interact with database records using Python objects and model methods instead of writing SQL queries manually. It also makes CRUD operations and relationships easier to manage."
+
+==================================================================
+==================================================================
+
+TASKFLOW — PROJECT INTERVIEW ANSWERS
+
+A. PROJECT-RELATED QUESTIONS
+
+1. Explain your TaskFlow project.
 
 TaskFlow is a full-stack project management application inspired by tools like Jira and Trello.
 
@@ -14,9 +290,9 @@ One of the main features is Policy-Based Access Control, which controls what use
 
 I also used Docker for containerization and deployed the frontend and backend separately.
 
----
+----------------------------------------------------------------
 
-**2. What was your role in developing it?**
+2. What was your role in developing it?
 
 I worked on both frontend and backend development.
 
@@ -26,17 +302,17 @@ On the backend, I implemented REST APIs using Django REST Framework, handled dat
 
 I also worked on the PBAC permission system, Docker configuration, and deployment.
 
----
+----------------------------------------------------------------
 
-**3. What are the main features?**
+3. What are the main features?
 
 The main features include project creation and management, task creation and assignment, task status tracking, team collaboration, JWT-based authentication, and permission-based access control.
 
 The application also provides API documentation through Swagger.
 
----
+----------------------------------------------------------------
 
-**4. What challenges did you face?**
+4. What challenges did you face?
 
 One of the main challenges was implementing permissions for different users.
 
@@ -46,9 +322,9 @@ Another challenge was handling authentication and deployment configuration.
 
 I addressed these by implementing centralized permission policies, JWT authentication, and configuring the frontend and backend deployment separately.
 
----
+----------------------------------------------------------------
 
-**5. How did you overcome those challenges?**
+5. How did you overcome those challenges?
 
 I separated the permission logic from the main application logic by maintaining centralized policies in a JSON file and handling permission checks through a dedicated Python module.
 
@@ -56,9 +332,9 @@ For authentication, I used JWT with access and refresh tokens.
 
 During deployment, I configured environment variables, database connections, and CORS settings to allow communication between the frontend and backend.
 
----
+----------------------------------------------------------------
 
-**6. What makes TaskFlow different from a simple To-Do app?**
+6. What makes TaskFlow different from a simple To-Do app?
 
 A simple To-Do application mainly focuses on managing individual tasks.
 
@@ -66,9 +342,9 @@ TaskFlow focuses on team-based project management. Users can create projects, co
 
 It also includes authentication and permission controls, so different users have different levels of access.
 
----
+----------------------------------------------------------------
 
-**7. Why did you choose Django and React?**
+7. Why did you choose Django and React?
 
 I chose React because it supports reusable components and helps build interactive user interfaces.
 
@@ -78,11 +354,11 @@ I used Django REST Framework to expose APIs that allow React to communicate with
 
 This separation makes the application easier to maintain and develop.
 
----
+==================================================================
 
-## B. Backend and API Questions
+B. BACKEND AND API QUESTIONS
 
-**8. How does React communicate with Django?**
+8. How does React communicate with Django?
 
 React communicates with Django through REST APIs developed using Django REST Framework.
 
@@ -94,9 +370,9 @@ Django receives the request, validates the data using serializers, performs data
 
 React then updates the UI based on that response.
 
----
+----------------------------------------------------------------
 
-**9. Explain the task creation workflow.**
+9. Explain the task creation workflow.
 
 When a user creates a task, they enter details such as the task title, description, priority, due date, and project.
 
@@ -108,22 +384,22 @@ Then the serializer validates the input. If everything is valid, Django ORM save
 
 Finally, the backend returns the created task details, and React displays the updated task.
 
----
+----------------------------------------------------------------
 
-**10. How did you implement CRUD operations?**
+10. How did you implement CRUD operations?
 
 I implemented CRUD operations using Django REST Framework APIs.
 
-- **Create:** POST request to create a project or task.
-- **Read:** GET request to retrieve projects or tasks.
-- **Update:** PUT or PATCH request to modify existing records.
-- **Delete:** DELETE request to remove records.
+- Create: POST request to create a project or task.
+- Read: GET request to retrieve projects or tasks.
+- Update: PUT or PATCH request to modify existing records.
+- Delete: DELETE request to remove records.
 
 I also added authentication and permission checks so that users can perform only the operations they are authorized to perform.
 
----
+----------------------------------------------------------------
 
-**11. How did you validate task data?**
+11. How did you validate task data?
 
 I used Django REST Framework serializers to validate incoming task data.
 
@@ -131,9 +407,9 @@ For example, the serializer checks required fields, validates the task details, 
 
 If the input is valid, the data is saved using Django ORM. Otherwise, the API returns validation errors, and the invalid data is not saved.
 
----
+----------------------------------------------------------------
 
-**12. How did you implement JWT authentication?**
+12. How did you implement JWT authentication?
 
 I used SimpleJWT, a Django REST Framework package, to implement JWT authentication.
 
@@ -143,9 +419,9 @@ The frontend uses the access token when making requests to protected APIs by sen
 
 The backend verifies the token before allowing access to protected endpoints.
 
----
+----------------------------------------------------------------
 
-**13. What are access and refresh tokens?**
+13. What are access and refresh tokens?
 
 An access token is a short-lived token used to access protected APIs.
 
@@ -155,9 +431,9 @@ In my project, I configured the access token lifetime to 15 minutes and the refr
 
 This improves security because the access token expires frequently, while the user does not need to log in again every 15 minutes.
 
----
+----------------------------------------------------------------
 
-**14. How did you implement logout and token blacklisting?**
+14. How did you implement logout and token blacklisting?
 
 I used SimpleJWT's token blacklist functionality.
 
@@ -167,13 +443,13 @@ The backend blacklists that refresh token, preventing it from being used again t
 
 This helps invalidate the user's refresh-token session.
 
-> **Note:** Blacklisting the refresh token does not automatically invalidate an already-issued access token. That access token normally remains usable until it expires.
+Note: Blacklisting the refresh token does not automatically invalidate an already-issued access token. That access token normally remains usable until it expires.
 
----
+==================================================================
 
-## C. PBAC and Authorization Questions
+C. PBAC AND AUTHORIZATION QUESTIONS
 
-**15. What is PBAC?**
+15. What is PBAC?
 
 PBAC stands for Policy-Based Access Control.
 
@@ -183,9 +459,9 @@ Instead of writing permission conditions separately throughout the application, 
 
 In my TaskFlow project, I used PBAC to control project and task operations based on ownership, membership, and user permissions.
 
----
+----------------------------------------------------------------
 
-**16. What is the difference between RBAC and PBAC?**
+16. What is the difference between RBAC and PBAC?
 
 RBAC stands for Role-Based Access Control. Permissions are assigned based on a user's role, such as Admin, Manager, or Member.
 
@@ -195,21 +471,21 @@ For example, in TaskFlow, permission can depend not only on whether someone is a
 
 So, RBAC focuses mainly on roles, whereas PBAC provides more flexible rule-based authorization.
 
----
+----------------------------------------------------------------
 
-**17. How does your permission system work?**
+17. How does your permission system work?
 
 I implemented a centralized permission system.
 
-I maintain permission rules in a JSON policy file called `policies.json`, and a Python module called `permissions.py` evaluates those rules.
+I maintain permission rules in a JSON policy file called policies.json, and a Python module called permissions.py evaluates those rules.
 
 Whenever a user tries to perform an action, the backend checks their identity, project relationship, and the requested operation against the defined policies.
 
 If the policy allows the action, the request continues. Otherwise, the backend denies access.
 
----
+----------------------------------------------------------------
 
-**18. What permissions do project owners and members have?**
+18. What permissions do project owners and members have?
 
 In my project, owners have greater control over their projects and tasks.
 
@@ -219,9 +495,9 @@ Members have restricted permissions. They can access their permitted project tas
 
 This helps maintain control over project activities.
 
----
+----------------------------------------------------------------
 
-**19. How do you prevent unauthorized task deletion?**
+19. How do you prevent unauthorized task deletion?
 
 Whenever a user sends a DELETE request, the backend checks their permissions before deleting the task.
 
@@ -231,9 +507,9 @@ If the user is authorized, the deletion is allowed. Otherwise, the backend retur
 
 This ensures that ordinary project members cannot delete tasks.
 
----
+----------------------------------------------------------------
 
-**20. How do you restrict task status updates?**
+20. How do you restrict task status updates?
 
 I implemented status restrictions through the centralized PBAC policies.
 
@@ -243,11 +519,11 @@ Members cannot perform restricted status changes, such as moving a task to Compl
 
 The backend checks these permissions before accepting the status update, so users cannot bypass the restrictions by directly calling the API.
 
-> **Reminder:** Be ready to explain the exact status-transition rules you configured, rather than saying all members have the same permissions.
+Reminder: Be ready to explain the exact status-transition rules you configured, rather than saying all members have the same permissions.
 
----
+----------------------------------------------------------------
 
-**21. Why did you centralize permission rules in policies.json?**
+21. Why did you centralize permission rules in policies.json?
 
 I centralized the permission rules in a JSON file to make authorization easier to maintain.
 
@@ -257,11 +533,11 @@ The Python permission module reads and evaluates these rules.
 
 This makes the authorization logic more organized, reusable, and easier to extend.
 
----
+==================================================================
 
-## D. Database, Docker and Deployment Questions
+D. DATABASE, DOCKER AND DEPLOYMENT QUESTIONS
 
-**22. Explain your database design.**
+22. Explain your database design.
 
 I used a relational database design with Django ORM and MySQL.
 
@@ -273,9 +549,9 @@ I used primary keys to uniquely identify records and foreign keys to establish r
 
 This structure helps maintain data consistency and makes it easier to retrieve project and task information.
 
----
+----------------------------------------------------------------
 
-**23. What are primary keys and foreign keys in your project?**
+23. What are primary keys and foreign keys in your project?
 
 A primary key uniquely identifies each record in a table.
 
@@ -285,9 +561,9 @@ For example, each project has a unique project ID. The Task table references the
 
 Similarly, task assignments connect tasks with users.
 
----
+----------------------------------------------------------------
 
-**24. Why did you use MySQL?**
+24. Why did you use MySQL?
 
 I chose MySQL because it is a relational database that supports structured data and relationships between tables.
 
@@ -295,9 +571,9 @@ TaskFlow has related entities such as users, projects, project members, and task
 
 I also used Django ORM, which made it easier to interact with MySQL using Python without writing raw SQL for every operation.
 
----
+----------------------------------------------------------------
 
-**25. What is Docker and why did you use it?**
+25. What is Docker and why did you use it?
 
 Docker is a platform used to package applications and their dependencies into containers.
 
@@ -307,25 +583,23 @@ It helps maintain a consistent environment across different systems and avoids p
 
 It also makes running and managing the application easier.
 
----
+----------------------------------------------------------------
 
-**26. What is Docker Compose?**
+26. What is Docker Compose?
 
 Docker Compose is a tool used to manage multiple Docker containers through a single YAML configuration file.
 
-In my project, I used `docker-compose.yml` to define the frontend, backend, and MySQL database services.
+In my project, I used docker-compose.yml to define the frontend, backend, and MySQL database services.
 
 Instead of starting each container separately, I can start the application using a single command:
 
-```
 docker compose up -d --build
-```
 
 This builds and starts the required services together.
 
----
+----------------------------------------------------------------
 
-**27. How did you deploy your application?**
+27. How did you deploy your application?
 
 I deployed the frontend and backend separately.
 
@@ -337,21 +611,21 @@ I configured environment variables for database credentials and backend API URLs
 
 I also configured CORS to allow the deployed React frontend to communicate with the Django backend.
 
----
+----------------------------------------------------------------
 
-**28. What deployment issues did you face?**
+28. What deployment issues did you face?
 
 One issue I faced during deployment was a CORS error.
 
 The frontend and backend were deployed on different domains, so the browser initially blocked cross-origin API requests.
 
-To solve this, I configured the allowed frontend origin in Django using `django-cors-headers`.
+To solve this, I configured the allowed frontend origin in Django using django-cors-headers.
 
 I also checked the environment variables and database connection settings to ensure that the deployed backend could communicate with the database properly.
 
----
+----------------------------------------------------------------
 
-**29. What is Swagger and why did you use it?**
+29. What is Swagger and why did you use it?
 
 Swagger is a tool that provides interactive API documentation.
 
@@ -359,11 +633,11 @@ I used DRF Spectacular to generate API documentation for my Django REST Framewor
 
 It allows developers to view available API endpoints, understand request parameters, and test API requests directly from the browser.
 
-I used it to document and test my backend APIs through the `/api/docs/` endpoint.
+I used it to document and test my backend APIs through the /api/docs/ endpoint.
 
----
+----------------------------------------------------------------
 
-**30. What improvements would you make to this project?**
+30. What improvements would you make to this project?
 
 If I get an opportunity to improve TaskFlow further, I would add real-time notifications so team members can receive updates when tasks are assigned or modified.
 
@@ -373,42 +647,39 @@ Another improvement would be adding more advanced analytics, such as project pro
 
 Finally, I would strengthen automated testing and monitoring to make the application more reliable in production.
 
----
+==================================================================
 
-## Quick Revision Sheet
+QUICK REVISION SHEET
+(Important technical terms you should be able to explain without memorizing the full answers)
 
-Important technical terms you should be able to explain without memorizing the full answers.
+JWT = Token-based authentication
+Access token = Short-lived token for API access
+Refresh token = Used to obtain a new access token
+Blacklisting = Prevents reuse of a refresh token
+PBAC = Access controlled through policies
+RBAC = Access controlled through roles
+Serializer = Converts and validates API data
+Django ORM = Interacts with database using Python
+Docker = Packages applications into containers
+Docker Compose = Manages multiple containers
+CORS = Controls cross-origin browser requests
+Swagger = Interactive API documentation
+Axios = Sends HTTP requests from React
 
-| Topic | One-line Explanation |
-|---|---|
-| JWT | Token-based authentication |
-| Access token | Short-lived token for API access |
-| Refresh token | Used to obtain a new access token |
-| Blacklisting | Prevents reuse of a refresh token |
-| PBAC | Access controlled through policies |
-| RBAC | Access controlled through roles |
-| Serializer | Converts and validates API data |
-| Django ORM | Interacts with database using Python |
-| Docker | Packages applications into containers |
-| Docker Compose | Manages multiple containers |
-| CORS | Controls cross-origin browser requests |
-| Swagger | Interactive API documentation |
-| Axios | Sends HTTP requests from React |
+==================================================================
 
----
+TASKFLOW PROJECT ARCHITECTURE
 
-## TaskFlow Project Architecture
-
-1. **React Frontend** — UI · Forms · Dashboard · Axios
-2. **Django REST Framework** — APIs · Serializers · Authentication
-3. **PBAC Permission Layer** — `permissions.py` + `policies.json`
-4. **MySQL Database** — Users · Projects · Members · Tasks
+1. React Frontend — UI, Forms, Dashboard, Axios
+2. Django REST Framework — APIs, Serializers, Authentication
+3. PBAC Permission Layer — permissions.py + policies.json
+4. MySQL Database — Users, Projects, Members, Tasks
 
 Docker Compose manages the local application services. Production deployment uses Vercel, Render, and TiDB Cloud.
 
----
+==================================================================
 
-## Five Questions I Would Prioritize (Must Prepare)
+FIVE QUESTIONS I WOULD PRIORITIZE (MUST PREPARE)
 
 1. Explain PBAC and how you implemented it.
 2. Explain JWT authentication and refresh tokens.
@@ -416,163 +687,22 @@ Docker Compose manages the local application services. Production deployment use
 4. How do you prevent members from deleting tasks?
 5. Explain your Docker and deployment setup.
 
+==================================================================
+==================================================================
 
+TROUBLESHOOTING NOTE — OLD LOGIN TOKEN ERROR
 
----------------------------------
-The Docker setup is working fine—this is just an old login token saved in your browser that your local backend doesn't recognize.
+The Docker setup is working fine — this is just an old login token saved in your browser that your local backend doesn't recognize.
+
 Here is the simple breakdown of what is happening:
-• What your Docker command did: Running docker compose up --build successfully started your React frontend, Django backend, and database together as expected.
-• Why the error happened: Your browser still has an old login token saved (for example, from an earlier session or a live/deployed version of TaskFlow).
-• Why Django rejected it: Tokens are "stamped" with a secret password (SECRET_KEY) when they are created. Because your local Docker backend uses a different secret stamp—or the old token expired—Django sees the old stamp, doesn't trust it, and rejects your request with "Given token not valid for any token type".
 
-How to fix it
+What your Docker command did: Running docker compose up --build successfully started your React frontend, Django backend, and database together as expected.
+
+Why the error happened: Your browser still has an old login token saved (for example, from an earlier session or a live/deployed version of TaskFlow).
+
+Why Django rejected it: Tokens are "stamped" with a secret password (SECRET_KEY) when they are created. Because your local Docker backend uses a different secret stamp — or the old token expired — Django sees the old stamp, doesn't trust it, and rejects your request with "Given token not valid for any token type".
+
+How to fix it:
 
 1. Log out and log back in inside the app (or clear your browser's Local Storage / Cookies for localhost:5173).
 2. Your local Django backend will issue a fresh token with the right stamp, and the error will disappear.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

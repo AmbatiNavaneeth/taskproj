@@ -1,11 +1,23 @@
+TaskFlow — Views Notes
 Views — File 1: backend/accounts/views.py
+
 This file handles two operations:
-1. User registration.
-2. User logout.
+
+User registration.
+User logout.
 1. Understand your actual code
 A. Imports
-from rest_framework import generics, statusfrom rest_framework.views import APIViewfrom rest_framework.response import Responsefrom rest_framework.permissions import AllowAny, IsAuthenticatedfrom rest_framework_simplejwt.tokens import RefreshTokenfrom rest_framework_simplejwt.exceptions import TokenErrorfrom .serializers import RegisterSerializer
+python
+from rest_framework import generics, status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
+from .serializers import RegisterSerializer
+
 Understand the important imports:
+
 Import	Purpose
 generics	Provides ready-made generic API views
 status	Provides HTTP status codes
@@ -15,11 +27,18 @@ AllowAny	Allows access without authentication
 IsAuthenticated	Allows only authenticated users
 RefreshToken	Handles JWT refresh tokens
 TokenError	Handles invalid or expired tokens
-These are the imports used by your actual accounts views. Pasted text(20261217-170031).txt
+
+These are the imports used by your actual accounts views.
 
 B. RegisterView
+
 Your code:
-class RegisterView(generics.CreateAPIView):    serializer_class = RegisterSerializer    permission_classes = [AllowAny]
+
+python
+class RegisterView(generics.CreateAPIView):
+    serializer_class = RegisterSerializer
+    permission_classes = [AllowAny]
+
 Let's understand it.
 
 generics.CreateAPIView
@@ -29,11 +48,13 @@ DRF provides this generic class for creating new objects through POST requests.
 You don't have to manually write the entire registration process.
 
 It handles the general sequence:
-1. Receive POST request.
-2. Pass data to the serializer.
-3. Validate the data.
-4. Save the new user.
-5. Return the API response.
+
+Receive POST request.
+Pass data to the serializer.
+Validate the data.
+Save the new user.
+Return the API response.
+
 serializer_class = RegisterSerializer
 
 Connects this view to the RegisterSerializer we studied earlier.
@@ -43,12 +64,17 @@ permission_classes = [AllowAny]
 Anyone can access registration without logging in.
 
 For example, a new user should be able to register before having an account.
-Pasted text(20261217-170031).txt
+
 C. LogoutView
+
 This is slightly different.
 
 Your code:
-class LogoutView(APIView):    permission_classes = [IsAuthenticated]
+
+python
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
 Here you used APIView instead of CreateAPIView.
 
 Why?
@@ -56,25 +82,41 @@ Why?
 Because logout requires custom logic to validate and blacklist the refresh token.
 
 IsAuthenticated ensures the user must be logged in.
-Pasted text(20261217-170031).txt
+
 Step 1: Receive refresh token
-def post(self, request):    refresh_token = request.data.get("refresh")
-- post() handles an HTTP POST request.
-- request contains the incoming request information.
-- request.data contains the submitted data.
-- .get("refresh") retrieves the refresh token.
+python
+def post(self, request):
+    refresh_token = request.data.get("refresh")
+post() handles an HTTP POST request.
+request contains the incoming request information.
+request.data contains the submitted data.
+.get("refresh") retrieves the refresh token.
 Step 2: Check whether token exists
-if not refresh_token:    return Response(        {"error": "Refresh token is required"},        status=status.HTTP_400_BAD_REQUEST    )
+python
+if not refresh_token:
+    return Response(
+        {"error": "Refresh token is required"},
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
 If the frontend doesn't send a refresh token, the backend returns HTTP 400 Bad Request.
 
 Step 3: Validate the token
+python
 token = RefreshToken(refresh_token)
+
 This attempts to create a RefreshToken object from the submitted token.
 
 An invalid or expired token can raise a TokenError.
 
 Step 4: Verify token ownership
-if str(token["user_id"]) != str(request.user.id):    return Response(        {"error": "Invalid token owner"},        status=status.HTTP_403_FORBIDDEN    )
+python
+if str(token["user_id"]) != str(request.user.id):
+    return Response(
+        {"error": "Invalid token owner"},
+        status=status.HTTP_403_FORBIDDEN
+    )
+
 This is an important security check.
 
 Suppose Rahul is logged in but submits another user's refresh token.
@@ -84,28 +126,50 @@ Your code checks whether the token's user ID matches the currently authenticated
 If they don't match, it returns HTTP 403 Forbidden.
 
 Step 5: Blacklist the refresh token
+python
 token.blacklist()
+
 This invalidates that refresh token through SimpleJWT's blacklist mechanism.
 
 A blacklisted refresh token cannot be used to obtain new access tokens.
 
 Step 6: Return success
-return Response(    {"message": "Logout successful"},    status=status.HTTP_205_RESET_CONTENT)
+python
+return Response(
+    {"message": "Logout successful"},
+    status=status.HTTP_205_RESET_CONTENT
+)
+
 If everything succeeds, the backend returns a logout success response.
 
 Step 7: Handle errors
-except (TokenError, KeyError):    return Response(        {"error": "Invalid or expired refresh token"},        status=status.HTTP_400_BAD_REQUEST    )
-This catches invalid/expired token errors and missing user_id claims. Pasted text(20261217-170031).txt
+python
+except (TokenError, KeyError):
+    return Response(
+        {"error": "Invalid or expired refresh token"},
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
+This catches invalid/expired token errors and missing user_id claims.
 
 2. Understand the complete authentication flow
+
 User registration
+
 React sends registration details
+        ↓
 RegisterView — CreateAPIView
+        ↓
 RegisterSerializer validates data
+        ↓
 create_user() hashes password and saves user
+
 User logout
+
 React sends refresh token
+        ↓
 LogoutView checks authentication and token ownership
+        ↓
 Refresh token is blacklisted
 3. Concepts you should understand from this file
 Concept	Meaning
@@ -120,30 +184,50 @@ blacklist()	Invalidates refresh token
 HTTP 400	Bad request
 HTTP 403	Forbidden
 HTTP 205	Reset content
+
 One additional technical point: Blacklisting the refresh token prevents further token refreshes. An already-issued access token is generally still usable until it expires; your logout implementation does not immediately revoke that access token.
-File 1 completed
+
+File 1 completed.
+
 Next: backend/projects/views.py
+
 This is a much bigger file. It handles project CRUD operations and adding/removing members.
 
 We'll examine:
-- ModelViewSet
-- get_queryset()
-- Q objects
-- perform_create()
-- perform_update()
-- perform_destroy()
-- get_object_or_404()
-- Project member management
-- Activity logging
+
+ModelViewSet
+get_queryset()
+Q objects
+perform_create()
+perform_update()
+perform_destroy()
+get_object_or_404()
+Project member management
+Activity logging
+
 This file connects directly to your PBAC implementation, so pay close attention to it.
 
-ok
-Let's move to File 2: backend/projects/views.py.
+Views — File 2: backend/projects/views.py
 
 This is an important file because it handles project creation, viewing, updating, deleting, and managing project members.
+
 1. Imports — understand what each does
+
 Your code:
-from django.contrib.auth import get_user_modelfrom django.shortcuts import get_object_or_404from django.db import modelsfrom rest_framework.views import APIViewfrom rest_framework.response import Responsefrom rest_framework import status, viewsetsfrom rest_framework.exceptions import PermissionDeniedfrom rest_framework.permissions import IsAuthenticatedfrom .models import Projectfrom .serializers import ProjectSerializerfrom core.permissions import authorizefrom core.utils import log_activity
+
+python
+from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404
+from django.db import models
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status, viewsets
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from .models import Project
+from .serializers import ProjectSerializer
+from core.permissions import authorize
+from core.utils import log_activity
 Import	Purpose
 get_user_model()	Retrieves your custom User model
 get_object_or_404()	Retrieves an object or returns HTTP 404
@@ -157,14 +241,21 @@ IsAuthenticated	Requires login
 ProjectSerializer	Validates and serializes project data
 authorize	Checks your PBAC policies
 log_activity	Records project activities
-Pasted text(20261217-170031).txt
 2. ProjectViewSet
+
 Your code:
-class ProjectViewSet(viewsets.ModelViewSet):    serializer_class = ProjectSerializer    permission_classes = [IsAuthenticated]
+
+python
+class ProjectViewSet(viewsets.ModelViewSet):
+    serializer_class = ProjectSerializer
+    permission_classes = [IsAuthenticated]
+
 What is ModelViewSet?
+
 ModelViewSet is a DRF class that provides standard CRUD operations without manually writing every API method.
 
 It provides:
+
 Operation	HTTP method	Purpose
 List	GET	Retrieve projects
 Retrieve	GET	Retrieve one project
@@ -172,149 +263,270 @@ Create	POST	Create project
 Update	PUT	Update project
 Partial update	PATCH	Update selected fields
 Destroy	DELETE	Delete project
+
 serializer_class connects it to your ProjectSerializer.
 
 permission_classes = [IsAuthenticated] means users must be logged in to access these endpoints.
+
 3. get_queryset()
+
 Your actual code:
-def get_queryset(self):    user = self.request.user    return Project.objects.filter(        models.Q(owner=user) | models.Q(members=user)    ).distinct()
-Important
-This method controls which projects the logged-in user can retrieve.
+
+python
+def get_queryset(self):
+    user = self.request.user
+    return Project.objects.filter(
+        models.Q(owner=user) | models.Q(members=user)
+    ).distinct()
+
+Important: This method controls which projects the logged-in user can retrieve.
 
 Let's break it down.
 
 Step 1:
+
+python
 user = self.request.user
+
 Gets the currently authenticated user.
 
 Step 2:
+
+python
 models.Q(owner=user) | models.Q(members=user)
+
 Q objects allow complex database queries.
 
 The | operator means OR.
 
 So this query means:
-- Return projects where the user is the owner.
-- OR return projects where the user is a member.
+
+Return projects where the user is the owner.
+OR return projects where the user is a member.
+
 Step 3:
+
+python
 .distinct()
+
 Removes duplicate results from the queryset.
 
 Example:
+
 Project	User's role	Visible?
 TaskFlow	Owner	Yes
 Inventory	Member	Yes
 Employee Management	Neither	No
+
 Interview understanding: A user only sees projects they own or are a member of.
-Pasted text(20261217-170031).txt
+
 4. perform_create()
+
 Your code:
-def perform_create(self, serializer):    project = serializer.save(owner=self.request.user)    log_activity(        project, self.request.user,        "PROJECT_CREATED",        f"Created project '{project.name}'"    )
+
+python
+def perform_create(self, serializer):
+    project = serializer.save(owner=self.request.user)
+    log_activity(
+        project, self.request.user,
+        "PROJECT_CREATED",
+        f"Created project '{project.name}'"
+    )
+
 Understand this carefully.
 
 When a user creates a project:
-1. DRF validates the submitted data using ProjectSerializer.
-2. perform_create() gets called.
-3. serializer.save(owner=self.request.user) saves the project.
-4. The currently logged-in user is automatically set as the owner.
-5. log_activity() records the project creation.
+
+DRF validates the submitted data using ProjectSerializer.
+perform_create() gets called.
+serializer.save(owner=self.request.user) saves the project.
+The currently logged-in user is automatically set as the owner.
+log_activity() records the project creation.
+
 Why not accept the owner from the frontend?
 
 Because the backend should determine the owner using the authenticated user, rather than trusting an owner ID submitted by the frontend.
-Pasted text(20261217-170031).txt
+
 5. perform_update()
+
 Your code:
-def perform_update(self, serializer):    project = self.get_object()    if not authorize(self.request.user, "update_project", project):        raise PermissionDenied("Only the project owner can update it.")    project = serializer.save()    log_activity(        project, self.request.user,        "PROJECT_UPDATED",        f"Updated project '{project.name}'"    )
+
+python
+def perform_update(self, serializer):
+    project = self.get_object()
+    if not authorize(self.request.user, "update_project", project):
+        raise PermissionDenied("Only the project owner can update it.")
+    project = serializer.save()
+    log_activity(
+        project, self.request.user,
+        "PROJECT_UPDATED",
+        f"Updated project '{project.name}'"
+    )
+
 This is where your PBAC implementation is called.
 
 Step by step:
-1. self.get_object() retrieves the project being updated.
-2. authorize() checks whether the current user can perform update_project.
-3. If permission is denied, PermissionDenied raises HTTP 403.
-4. If permission is granted, serializer.save() updates the project.
-5. log_activity() records the update.
+
+self.get_object() retrieves the project being updated.
+authorize() checks whether the current user can perform update_project.
+If permission is denied, PermissionDenied raises HTTP 403.
+If permission is granted, serializer.save() updates the project.
+log_activity() records the update.
+
 In your application, only the project owner can update project details.
-Pasted text(20261217-170031).txt
+
 6. perform_destroy()
+
 Your code:
-def perform_destroy(self, instance):    if not authorize(self.request.user, "delete_project", instance):        raise PermissionDenied("Only the project owner can delete it.")    instance.delete()
+
+python
+def perform_destroy(self, instance):
+    if not authorize(self.request.user, "delete_project", instance):
+        raise PermissionDenied("Only the project owner can delete it.")
+    instance.delete()
+
 This handles project deletion.
-- instance is the project selected for deletion.
-- authorize() checks the delete_project permission.
-- If authorization fails, the backend rejects the request.
-- Otherwise, instance.delete() deletes the project.
+
+instance is the project selected for deletion.
+authorize() checks the delete_project permission.
+If authorization fails, the backend rejects the request.
+Otherwise, instance.delete() deletes the project.
+
 Remember: Your Project model uses on_delete=models.CASCADE for the project-related task relationship. So deleting a project also deletes its associated tasks.
-Pasted text(20261217-170031).txt
+
 7. ProjectMemberView
+
 This is a separate APIView used for adding and removing project members.
-class ProjectMemberView(APIView):    permission_classes = [IsAuthenticated]
+
+python
+class ProjectMemberView(APIView):
+    permission_classes = [IsAuthenticated]
+
 Unlike ModelViewSet, this is a custom API view because you're implementing specific member-management operations.
+
 A. Adding a member — POST
+
 Your code:
-def post(self, request, pk):    project = get_object_or_404(Project, pk=pk)
-- post() handles an HTTP POST request.
-- pk is the project ID from the URL.
-- get_object_or_404() retrieves the project.
-- If it doesn't exist, Django returns HTTP 404.
+
+python
+def post(self, request, pk):
+    project = get_object_or_404(Project, pk=pk)
+post() handles an HTTP POST request.
+pk is the project ID from the URL.
+get_object_or_404() retrieves the project.
+If it doesn't exist, Django returns HTTP 404.
+
 Check project owner permission:
-if not authorize(request.user, "update_project", project):    raise PermissionDenied(        "Only the project owner can manage members."    )
+
+python
+if not authorize(request.user, "update_project", project):
+    raise PermissionDenied(
+        "Only the project owner can manage members."
+    )
+
 Only the project owner can add or remove members.
 
 Retrieve username:
+
+python
 username = request.data.get("username", "").strip()
+
 Gets the username submitted by the frontend and removes extra spaces.
 
 Check empty username:
-if not username:    return Response(        {"error": "username is required"},        status=status.HTTP_400_BAD_REQUEST    )
+
+python
+if not username:
+    return Response(
+        {"error": "username is required"},
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
 If the username is missing, return HTTP 400.
 
 Find the user:
+
+python
 member = get_object_or_404(User, username=username)
+
 Finds the account corresponding to that username.
 
 Prevent adding the owner:
-if member == project.owner:    return Response(        {"error": "The project owner is already the owner."},        status=status.HTTP_400_BAD_REQUEST    )
+
+python
+if member == project.owner:
+    return Response(
+        {"error": "The project owner is already the owner."},
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
 The owner cannot be added again as a member.
 
 Prevent duplicate members:
-if project.members.filter(pk=member.pk).exists():    return Response(        {"error": "This user is already a project member."},        status=status.HTTP_400_BAD_REQUEST    )
+
+python
+if project.members.filter(pk=member.pk).exists():
+    return Response(
+        {"error": "This user is already a project member."},
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
 Checks whether that user is already part of the project.
 
 Add member:
+
+python
 project.members.add(member)
+
 Adds the user to the project's ManyToMany relationship.
 
 Log activity:
-log_activity(    project, request.user,    "MEMBER_ADDED",    f"Added {member.username} to the project")
+
+python
+log_activity(
+    project, request.user,
+    "MEMBER_ADDED",
+    f"Added {member.username} to the project"
+)
+
 Records the action.
 
 Finally, it returns a successful response.
-Pasted text(20261217-170031).txt
+
 B. Removing a member — DELETE
+
 Your code:
+
+python
 def delete(self, request, pk, user_id):
+
 This method handles member removal.
 
 The process:
-1. Retrieve the project.
-2. Check whether the current user is authorized to manage its members.
-3. Retrieve the member using user_id.
-4. Check whether that user actually belongs to the project.
-5. Remove the user from the ManyToMany relationship.
-6. Record the activity.
-7. Return a success response.
+
+Retrieve the project.
+Check whether the current user is authorized to manage its members.
+Retrieve the member using user_id.
+Check whether that user actually belongs to the project.
+Remove the user from the ManyToMany relationship.
+Record the activity.
+Return a success response.
+
 The important line:
+
+python
 project.members.remove(member)
+
 This removes the relationship between the project and the user.
 
 Important: It does not delete the user's account. It only removes them from that project.
-Pasted text(20261217-170031).txt
+
 8. Concepts from this file
 Concept	Meaning
 ModelViewSet	Provides standard CRUD operations
 get_queryset()	Controls which records are returned
 Q objects	Complex database queries
-\|	OR condition
+|	OR condition
 .distinct()	Removes duplicate results
 perform_create()	Custom logic during object creation
 perform_update()	Custom logic during object update
@@ -328,31 +540,53 @@ PermissionDenied	Rejects unauthorized action
 log_activity()	Records application activity
 9. Complete project creation flow
 React frontend
-
+        ↓
 Sends POST request with project details
+        ↓
 ProjectViewSet
-
+        ↓
 Authenticates request and validates serializer data
+        ↓
 perform_create()
-
+        ↓
 Sets the logged-in user as owner
+        ↓
 Project saved + Activity logged
+        ↓
 JSON response to React
-Projects views walkthrough completed
+
+Projects views walkthrough completed.
+
 10. Three important observations
+
 Keep these distinctions clear for the interview:
-1. get_queryset() controls which projects are visible. authorize() checks whether the user is allowed to perform a protected action.
-2. Project owner/member management is restricted to the owner in your current view implementation.
-3. Removing a member does not delete their account.
+
+get_queryset() controls which projects are visible. authorize() checks whether the user is allowed to perform a protected action.
+Project owner/member management is restricted to the owner in your current view implementation.
+Removing a member does not delete their account.
+
 Next, we should study backend/tasks/views.py. This is your biggest views file and contains task filtering, pagination, searching, updating, completion checks and deletion permissions.
 
-ok
-Let's tackle File 3: backend/tasks/views.py.
+Views — File 3: backend/tasks/views.py
 
-Bro, pay special attention here. This file contains several important features of your assignment: task permissions, filtering, searching, pagination, completion validation and deletion.
+Pay special attention here. This file contains several important features of your assignment: task permissions, filtering, searching, pagination, completion validation and deletion.
+
 1. Imports — understand what each does
+
 Your code:
-import copyfrom django.db.models import Qfrom rest_framework import viewsetsfrom rest_framework.exceptions import PermissionDeniedfrom rest_framework.permissions import IsAuthenticatedfrom rest_framework.filters import SearchFilter, OrderingFilterfrom rest_framework.pagination import PageNumberPaginationfrom .models import Taskfrom .serializers import TaskSerializerfrom core.permissions import authorizefrom core.utils import log_activity
+
+python
+import copy
+from django.db.models import Q
+from rest_framework import viewsets
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.filters import SearchFilter, OrderingFilter
+from rest_framework.pagination import PageNumberPagination
+from .models import Task
+from .serializers import TaskSerializer
+from core.permissions import authorize
+from core.utils import log_activity
 Import	Purpose
 copy	Creates a copy of an existing task
 Q	Builds complex database queries
@@ -365,30 +599,52 @@ PageNumberPagination	Splits results into pages
 TaskSerializer	Validates and serializes tasks
 authorize	Checks PBAC permissions
 log_activity	Records task activities
-Pasted text(20261217-170031).txt
 2. TaskPagination
+
 Your code:
-class TaskPagination(PageNumberPagination):    page_size = 10    page_size_query_param = "page_size"    max_page_size = 50
+
+python
+class TaskPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = "page_size"
+    max_page_size = 50
+
 This controls how many tasks are returned in one API response.
-- page_size = 10: Returns 10 tasks by default.
-- page_size_query_param: Allows the frontend to request a different page size.
-- max_page_size = 50: Restricts the maximum to 50 tasks per page.
+
+page_size = 10: Returns 10 tasks by default.
+page_size_query_param: Allows the frontend to request a different page size.
+max_page_size = 50: Restricts the maximum to 50 tasks per page.
+
 For example:
+
 ?page=1&page_size=20
+
 This requests the first page with 20 tasks.
 
 Why pagination?
 
 Imagine a project has 1,000 tasks. Returning all 1,000 at once can increase response size and processing time. Pagination returns smaller portions.
-Pasted text(20261217-170031).txt
+
 3. TaskViewSet
+
 Your code:
-class TaskViewSet(viewsets.ModelViewSet):    serializer_class = TaskSerializer    permission_classes = [IsAuthenticated]    pagination_class = TaskPagination    filter_backends = [SearchFilter, OrderingFilter]    search_fields = ["title", "description"]    ordering_fields = ["created_at", "due_date", "priority"]    ordering = ["-created_at"]
+
+python
+class TaskViewSet(viewsets.ModelViewSet):
+    serializer_class = TaskSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = TaskPagination
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["title", "description"]
+    ordering_fields = ["created_at", "due_date", "priority"]
+    ordering = ["-created_at"]
+
 Let's understand this.
 
 A. ModelViewSet
 
 Provides standard CRUD operations:
+
 HTTP method	Purpose
 GET	Retrieve tasks
 POST	Create task
@@ -396,100 +652,199 @@ PUT	Update task
 PATCH	Partially update task
 DELETE	Delete task
 B. permission_classes
+python
 permission_classes = [IsAuthenticated]
+
 Only authenticated users can access these task endpoints.
 
 C. Pagination
+python
 pagination_class = TaskPagination
+
 Connects your custom pagination class to the TaskViewSet.
 
 D. Search
+python
 search_fields = ["title", "description"]
+
 Allows users to search tasks by title or description.
 
 E. Ordering
-ordering_fields = ["created_at", "due_date", "priority"]ordering = ["-created_at"]
+python
+ordering_fields = ["created_at", "due_date", "priority"]
+ordering = ["-created_at"]
+
 Allows tasks to be sorted by creation date, due date or priority.
 
 By default, newest tasks appear first because of -created_at.
-Pasted text(20261217-170031).txt
+
 4. get_queryset() — task visibility and filters
+
 High interview priority
+
 Your code:
-def get_queryset(self):    user = self.request.user    queryset = Task.objects.filter(        Q(project__owner=user) |        Q(project__members=user)    ).distinct()
+
+python
+def get_queryset(self):
+    user = self.request.user
+    queryset = Task.objects.filter(
+        Q(project__owner=user) |
+        Q(project__members=user)
+    ).distinct()
+
 This determines which tasks the logged-in user can retrieve.
 
 Let's break it down:
-- self.request.user gets the authenticated user.
-- project__owner=user checks whether the user owns the task's project.
-- project__members=user checks whether the user belongs to that project.
-- | means OR.
-- distinct() removes duplicate results.
+
+self.request.user gets the authenticated user.
+project__owner=user checks whether the user owns the task's project.
+project__members=user checks whether the user belongs to that project.
+| means OR.
+distinct() removes duplicate results.
+
 So owners and project members can see the tasks belonging to their projects.
+
 Additional filters
+
 Your code:
-status_filter = self.request.query_params.get("status")priority_filter = self.request.query_params.get("priority")project_filter = self.request.query_params.get("project")
+
+python
+status_filter = self.request.query_params.get("status")
+priority_filter = self.request.query_params.get("priority")
+project_filter = self.request.query_params.get("project")
+
 Retrieves optional filters from the URL query parameters.
 
 Then:
-if status_filter:    queryset = queryset.filter(status=status_filter.upper())if priority_filter:    queryset = queryset.filter(priority=priority_filter.upper())if project_filter:    queryset = queryset.filter(project_id=project_filter)
+
+python
+if status_filter:
+    queryset = queryset.filter(status=status_filter.upper())
+
+if priority_filter:
+    queryset = queryset.filter(priority=priority_filter.upper())
+
+if project_filter:
+    queryset = queryset.filter(project_id=project_filter)
+
 These allow users to filter tasks by status, priority and project.
 
 For example:
+
 ?status=todo&priority=high&project=3
+
 This requests TODO tasks with HIGH priority belonging to project ID 3.
 
 Finally:
+
+python
 return queryset
+
 Returns the filtered task records.
-Pasted text(20261217-170031).txt
+
 5. perform_create() — creating a task
+
 Your code:
-def perform_create(self, serializer):    project = serializer.validated_data["project"]    if not authorize(self.request.user, "create_task", project):        raise PermissionDenied(            "Only project owners and members can create tasks."        )    task = serializer.save(created_by=self.request.user)    log_activity(        project,        self.request.user,        "TASK_CREATED",        f"Created task '{task.title}'",        task    )
+
+python
+def perform_create(self, serializer):
+    project = serializer.validated_data["project"]
+
+    if not authorize(self.request.user, "create_task", project):
+        raise PermissionDenied(
+            "Only project owners and members can create tasks."
+        )
+
+    task = serializer.save(created_by=self.request.user)
+
+    log_activity(
+        project,
+        self.request.user,
+        "TASK_CREATED",
+        f"Created task '{task.title}'",
+        task
+    )
+
 Step by step:
 
 Step 1: Get the project from the validated serializer data.
-
 Step 2: Check whether the current user is allowed to create tasks through PBAC.
-
 Step 3: If unauthorized, raise PermissionDenied and return HTTP 403.
-
 Step 4: Save the task and automatically set its creator to the logged-in user.
-
 Step 5: Record the task creation in the activity log.
 
 Important: The owner does not need to submit created_by from the frontend. The backend sets it using the authenticated user.
-Pasted text(20261217-170031).txt
+
 6. perform_update() — updating a task
+
 Very important
+
 This is the most interesting part of your TaskViewSet.
 
 Your code:
-def perform_update(self, serializer):    task = self.get_object()    if not authorize(self.request.user, "update_task", task):        raise PermissionDenied(            "Only project owners and members can update tasks."        )
+
+python
+def perform_update(self, serializer):
+    task = self.get_object()
+
+    if not authorize(self.request.user, "update_task", task):
+        raise PermissionDenied(
+            "Only project owners and members can update tasks."
+        )
+
 First, it retrieves the existing task and checks whether the current user has permission to update it.
+
 A. Creating a candidate copy
-candidate = copy.copy(task)for field, value in serializer.validated_data.items():    setattr(candidate, field, value)
+python
+candidate = copy.copy(task)
+
+for field, value in serializer.validated_data.items():
+    setattr(candidate, field, value)
+
 What happens here?
-1. copy.copy(task) creates a shallow copy of the existing task.
-2. The loop goes through the validated fields submitted in the update.
-3. setattr() applies those changes to the copied object.
+
+copy.copy(task) creates a shallow copy of the existing task.
+The loop goes through the validated fields submitted in the update.
+setattr() applies those changes to the copied object.
+
 Why do you do this?
 
 You want to check the proposed updated task before actually saving it.
 
 For example, suppose the existing task is:
+
 Title: Create login page
 Description: Build login functionality
 Status: IN_PROGRESS
+
 The user tries changing the status to:
+
 COMPLETED
+
 Your code prepares a candidate task with that proposed status.
+
 B. Check transition into COMPLETED
-if (    task.status != Task.Status.COMPLETED    and candidate.status == Task.Status.COMPLETED):
+python
+if (
+    task.status != Task.Status.COMPLETED
+    and candidate.status == Task.Status.COMPLETED
+):
+
 This checks whether the task is changing from a non-completed status to COMPLETED.
 
 Then:
-if not authorize(    self.request.user,    "complete_task",    candidate):    raise PermissionDenied(        "A task needs an assignee, title and description "        "before it can be completed."    )
+
+python
+    if not authorize(
+        self.request.user,
+        "complete_task",
+        candidate
+    ):
+        raise PermissionDenied(
+            "A task needs an assignee, title and description "
+            "before it can be completed."
+        )
+
 This calls your PBAC system to check the complete_task permission against the proposed task.
 
 If authorization fails, the update is rejected.
@@ -497,25 +852,57 @@ If authorization fails, the update is rejected.
 Why check the candidate rather than the original task?
 
 Because the permission check needs to consider the proposed values, not just the task's previous state.
+
 C. Save the update
+python
 task = serializer.save()
+
 Once the checks pass, DRF saves the actual changes.
 
 Then you record the activity:
-log_activity(    task.project,    self.request.user,    "TASK_UPDATED",    f"Updated task '{task.title}'",    task)
-Pasted text(20261217-170031).txt
-7. perform_destroy() — deleting a task
-Your code:
-def perform_destroy(self, instance):    if not authorize(        self.request.user,        "delete_task",        instance    ):        raise PermissionDenied(            "Only the project owner can delete tasks."        )    log_activity(        instance.project,        self.request.user,        "TASK_DELETED",        f"Deleted task '{instance.title}'"    )    instance.delete()
-The steps:
-1. Get the task selected for deletion.
-2. Check the delete_task PBAC policy.
-3. If permission is denied, return HTTP 403.
-4. Record the deletion activity.
-5. Delete the task from the database.
 
-  In your current application, only project owners can delete tasks. Members cannot.
-Pasted text(20261217-170031).txt
+python
+log_activity(
+    task.project,
+    self.request.user,
+    "TASK_UPDATED",
+    f"Updated task '{task.title}'",
+    task
+)
+7. perform_destroy() — deleting a task
+
+Your code:
+
+python
+def perform_destroy(self, instance):
+    if not authorize(
+        self.request.user,
+        "delete_task",
+        instance
+    ):
+        raise PermissionDenied(
+            "Only the project owner can delete tasks."
+        )
+
+    log_activity(
+        instance.project,
+        self.request.user,
+        "TASK_DELETED",
+        f"Deleted task '{instance.title}'"
+    )
+
+    instance.delete()
+
+The steps:
+
+Get the task selected for deletion.
+Check the delete_task PBAC policy.
+If permission is denied, return HTTP 403.
+Record the deletion activity.
+Delete the task from the database.
+
+In your current application, only project owners can delete tasks. Members cannot.
+
 8. Concepts from this file
 Concept	Meaning
 ModelViewSet	Standard CRUD operations
@@ -534,44 +921,59 @@ PermissionDenied	Rejects unauthorized requests
 authorize()	Evaluates PBAC rules
 9. Complete task update flow
 React frontend
-
+        ↓
 Sends task update request
+        ↓
 TaskSerializer
-
+        ↓
 Validates submitted data
+        ↓
 perform_update()
-
+        ↓
 Checks update_task permission
+        ↓
 Candidate task
-
+        ↓
 Prepares and checks proposed changes
+        ↓
 PBAC completion check
-
+        ↓
 Checks complete_task when transitioning into COMPLETED
+        ↓
 Save task + Log activity
-File 3 completed
+
+File 3 completed.
+
 10. Important points to remember
+
 There are three different checks in your task implementation:
-- Visibility: get_queryset() decides which tasks a user can retrieve.
-- General update permission: authorize(..., "update_task", task).
-- Completion permission: authorize(..., "complete_task", candidate) when transitioning into COMPLETED.
+
+Visibility: get_queryset() decides which tasks a user can retrieve.
+General update permission: authorize(..., "update_task", task).
+Completion permission: authorize(..., "complete_task", candidate) when transitioning into COMPLETED.
+
 Don't confuse these. They serve different purposes.
+
 Next: File 4 — backend/core/views.py
+
 This is our final views file. It handles project activity retrieval.
 
 After that, we'll revise the views concepts and questions together, then move to your main PBAC implementation.
 
-You are making progress. Keep going.
-
-ok
-Let's finish the fourth and final views file.
 Views — File 4: backend/core/views.py
+
 This file handles project activity retrieval in TaskFlow.
 
 Its purpose is to show users the activity history of a project, such as task creation, updates and member changes.
+
 1. Understand your actual code
 A. Imports
-from django.db.models import Qfrom rest_framework import genericsfrom rest_framework.permissions import IsAuthenticatedfrom .models import Activityfrom .serializers import ActivitySerializer
+python
+from django.db.models import Q
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
+from .models import Activity
+from .serializers import ActivitySerializer
 Import	Purpose
 Q	Builds complex database queries
 generics	Provides ready-made API views
@@ -579,8 +981,14 @@ IsAuthenticated	Requires user login
 Activity	Activity database model
 ActivitySerializer	Converts activity records into API responses
 B. ProjectActivityListView
+
 Your code:
-class ProjectActivityListView(generics.ListAPIView):    serializer_class = ActivitySerializer    permission_classes = [IsAuthenticated]
+
+python
+class ProjectActivityListView(generics.ListAPIView):
+    serializer_class = ActivitySerializer
+    permission_classes = [IsAuthenticated]
+
 What is ListAPIView?
 
 ListAPIView is a generic DRF class designed to retrieve and display multiple records through a GET request.
@@ -588,41 +996,75 @@ ListAPIView is a generic DRF class designed to retrieve and display multiple rec
 You don't need to manually implement the GET method because DRF provides it.
 
 You configured:
-- serializer_class: Uses ActivitySerializer.
-- permission_classes: Only authenticated users can access the endpoint.
+
+serializer_class: Uses ActivitySerializer.
+permission_classes: Only authenticated users can access the endpoint.
 C. get_queryset()
+
 This is the most important part.
-def get_queryset(self):    project_id = self.kwargs["project_id"]
+
+python
+def get_queryset(self):
+    project_id = self.kwargs["project_id"]
+
 self.kwargs contains URL parameters captured by the URL pattern.
 
 Here, you're retrieving the project ID from the URL.
 
 For example, conceptually:
+
 /api/projects/3/activities/
+
 The value of project_id would be 3, assuming your URL pattern uses that parameter.
+
 D. Filter activity records
+
 Your actual code:
-return Activity.objects.filter(    Q(project__owner=self.request.user) |    Q(project__members=self.request.user),    project_id=project_id).select_related(    "user", "task", "project").distinct()
+
+python
+return Activity.objects.filter(
+    Q(project__owner=self.request.user) |
+    Q(project__members=self.request.user),
+    project_id=project_id
+).select_related(
+    "user", "task", "project"
+).distinct()
+
 Let's break it down.
 
 1. Check project ownership
+
+python
 Q(project__owner=self.request.user)
+
 Checks whether the logged-in user owns the activity's project.
 
 2. Check project membership
+
+python
 Q(project__members=self.request.user)
+
 Checks whether the logged-in user is a member of the project.
 
 3. OR condition
+
+python
 Q(...) | Q(...)
+
 Means the user must be either the project owner or a project member.
 
 4. Filter by project ID
+
+python
 project_id=project_id
+
 Returns activities belonging to the requested project only.
 
 5. select_related()
+
+python
 .select_related("user", "task", "project")
+
 This is a database optimization technique.
 
 It retrieves related objects using SQL joins instead of repeatedly querying the database for each related user, task or project.
@@ -632,20 +1074,24 @@ This helps reduce unnecessary database queries when displaying activity informat
 6. distinct()
 
 Removes duplicate activity records from the result.
-Pasted text(20261217-170031).txt
+
 2. Understand the complete flow
 React frontend
-
+        ↓
 Requests activity history for a project
+        ↓
 ProjectActivityListView
-
+        ↓
 Checks authentication
+        ↓
 get_queryset()
-
+        ↓
 Checks project ownership, membership and ID
+        ↓
 ActivitySerializer
-
+        ↓
 Converts activity records into JSON
+        ↓
 React displays activity history
 3. Important concepts from this file
 Concept	Meaning
@@ -657,7 +1103,9 @@ project__owner	Follows a ForeignKey relationship
 project__members	Queries the related members
 select_related()	Optimizes related-object retrieval
 distinct()	Removes duplicate records
+
 One important detail: an unauthenticated request is rejected. An authenticated user who is neither the owner nor a member receives an empty activity list from this queryset rather than a custom 403 response.
+
 All 4 Views files covered
 Where we stand
 File	Purpose
@@ -665,68 +1113,87 @@ accounts/views.py	Registration and logout
 projects/views.py	Project CRUD and member management
 tasks/views.py	Task CRUD, filters and completion checks
 core/views.py	Activity retrieval
-
-
--0--------------------------------------------------------------
-  Views — Concepts and interview questions
+Views — Concepts and interview questions
 1. Difference between APIView, ModelViewSet and ListAPIView
+
 You used all three in TaskFlow.
+
 Class	Purpose	Your implementation
 APIView	Custom API logic	LogoutView, ProjectMemberView
 ModelViewSet	Full CRUD operations	ProjectViewSet, TaskViewSet
 ListAPIView	Retrieve multiple records	ProjectActivityListView
+
 Interview answer:
 
 "APIView gives us flexibility to implement custom request methods and business logic. ModelViewSet provides predefined CRUD operations, reducing boilerplate code. ListAPIView is specifically designed to retrieve and display multiple records. I used each depending on the requirement."
+
 2. What is get_queryset()?
+
 It determines which database records should be returned by a view.
 
 Example from your ProjectViewSet:
-def get_queryset(self):    user = self.request.user    return Project.objects.filter(        models.Q(owner=user) | models.Q(members=user)    ).distinct()
 
+python
+def get_queryset(self):
+    user = self.request.user
+    return Project.objects.filter(
+        models.Q(owner=user) | models.Q(members=user)
+    ).distinct()
 
 It ensures users retrieve only projects they own or belong to.
 
 Interview answer:
 
 "get_queryset() customizes the database records returned by a view. In my TaskFlow application, I overrode it to show only projects belonging to the authenticated user, either as an owner or a member."
+
 3. Difference between get_queryset() and perform_create()
 get_queryset()	perform_create()
 Retrieves and filters records	Saves a newly created record
 Controls data visibility	Controls creation behaviour
 Used when retrieving objects	Used after serializer validation
-In your application:
-def perform_create(self, serializer):    project = serializer.save(owner=self.request.user)
 
+In your application:
+
+python
+def perform_create(self, serializer):
+    project = serializer.save(owner=self.request.user)
 
 You automatically assign the logged-in user as project owner.
 
 Interview answer:
 
 "get_queryset() controls which records are retrieved, whereas perform_create() allows us to customize how a new object is saved. In my project, I use perform_create to automatically set the authenticated user as the project owner."
+
 4. What are Q objects in Django?
+
 Q objects allow you to construct complex database queries using conditions such as OR, AND and NOT.
 
 Example:
-Q(owner=user) | Q(members=user)
 
+python
+Q(owner=user) | Q(members=user)
 
 Here, | represents OR.
 
 Other operators:
+
 Operator	Meaning
-\|	OR
+|	OR
 &	AND
 ~	NOT
+
 Interview answer:
 
 "Q objects are used to construct complex database queries. I used them in my get_queryset method to retrieve projects where the authenticated user is either the owner or a member."
+
 5. What is select_related()?
+
 This is a database optimization technique.
 
 Your code:
-.select_related("user", "task", "project")
 
+python
+.select_related("user", "task", "project")
 
 It fetches related ForeignKey objects using SQL joins, reducing additional database queries when accessing those relationships.
 
@@ -737,18 +1204,25 @@ Interview answer:
 "I used select_related to optimize database queries when retrieving project activities. It fetches related ForeignKey objects in the same database query using SQL joins, helping reduce unnecessary queries."
 
 Remember: select_related() is mainly for ForeignKey and OneToOne relationships. prefetch_related() is generally used for ManyToMany and reverse relationships.
+
 6. What are HTTP methods?
+
 Your TaskFlow APIs use these methods:
+
 Method	Purpose	Example
 GET	Retrieve data	View tasks
 POST	Create data	Create project
 PUT	Full update	Update project
 PATCH	Partial update	Change task status
 DELETE	Delete data	Delete task
+
 PUT vs PATCH:
-- PUT generally replaces the resource representation.
-- PATCH updates selected fields.
+
+PUT generally replaces the resource representation.
+PATCH updates selected fields.
+
 In TaskFlow, changing only a task's status is a typical PATCH operation.
+
 7. What are HTTP status codes?
 Status	Meaning	TaskFlow example
 200	OK	Successful request
@@ -759,53 +1233,61 @@ Status	Meaning	TaskFlow example
 401	Unauthorized	Authentication required
 403	Forbidden	PBAC permission denied
 404	Not Found	Project or user not found
+
 Remember the distinction between 401 and 403:
-- 401: Authentication is missing or invalid.
-- 403: The request is not permitted.
+
+401: Authentication is missing or invalid.
+403: The request is not permitted.
 8. What are perform_create(), perform_update() and perform_destroy()?
+
 These are DRF hooks that let developers customize object creation, updating and deletion.
 
 In your TaskViewSet:
-- perform_create() checks task creation permission, saves the task and records activity.
-- perform_update() checks update permission, validates completion rules, saves changes and records activity.
-- perform_destroy() checks deletion permission, records activity and deletes the task. Pasted text(20261217-170031).txt
+
+perform_create() checks task creation permission, saves the task and records activity.
+perform_update() checks update permission, validates completion rules, saves changes and records activity.
+perform_destroy() checks deletion permission, records activity and deletes the task.
+
 Interview answer:
 
 "These methods allow us to customize the default CRUD behaviour of ModelViewSet. I used them to integrate PBAC authorization, set the task creator, validate task completion and record activity logs."
+
 9. How does a request travel through your application?
+
 Understand this flow. It connects nearly everything we've studied.
+
 React frontend
-
+        ↓
 Sends HTTP request with data and authentication token
-
+        ↓
 Django URL routing
-
+        ↓
 Finds the matching view
-
+        ↓
 View
-
+        ↓
 Processes the request and checks authentication
-
+        ↓
 Serializer + PBAC
-
+        ↓
 Validates data and checks authorization where required
-
+        ↓
 Django ORM + MySQL
-
+        ↓
 Reads or updates database records
-
+        ↓
 JSON response
-
+        ↓
 Returns data to React
-
-
 10. The 8 questions you should be able to answer
+
 These are the questions I would prioritize for your views discussion.
-1. What is the difference between APIView and ModelViewSet?
-2. What is get_queryset(), and why did you override it?
-3. What is the difference between get_queryset() and perform_create()?
-4. What are Q objects?
-5. Why did you use select_related()?
-6. What is the difference between PUT and PATCH?
-7. What are perform_create(), perform_update() and perform_destroy()?
-8. Explain what happens when a user clicks Book Now or creates a task in your application.
+
+What is the difference between APIView and ModelViewSet?
+What is get_queryset(), and why did you override it?
+What is the difference between get_queryset() and perform_create()?
+What are Q objects?
+Why did you use select_related()?
+What is the difference between PUT and PATCH?
+What are perform_create(), perform_update() and perform_destroy()?
+Explain what happens when a user clicks Book Now or creates a task in your application.

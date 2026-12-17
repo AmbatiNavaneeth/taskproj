@@ -1,0 +1,39 @@
+My application uses MySQL as its database. During local development, I used MySQL through Docker. For deployment, I configured TiDB Cloud, which is MySQL-compatible. 
+Django ORM communicates with the database using the connection settings defined in settings.py, and migrations manage the table structure."
+
+One important thing: Your database is not stored inside the React or Django source-code folders. The actual data lives in the MySQL/TiDB database server
+
+deployed backend reads database credentials from environment variables:
+- DB_HOST
+- DB_NAME
+- DB_USER
+- DB_PASSWORD
+- DB_PORT
+Django ORM connects to TiDB using these settings. You don't need to manually create SQL files or maintain a local database file.
+
+1. Vercel – Frontend
+
+
+Vercel
+
+- Hosts your React frontend.
+- Users open your website through the Vercel URL.
+- It sends API requests to your Django backend.
+2. Render – Backend
+
+
+Render
+
+- Hosts your Django + DRF backend.
+- Handles authentication, business logic and API requests.
+- Connects to TiDB to store and retrieve data.
+3. TiDB Cloud – Database
+
+
+TiDB Cloud
+
+- Stores users, projects, tasks and activities.
+- MySQL-compatible database.
+- Django ORM communicates with it.
+Remember this interview answer
+"My frontend is deployed on Vercel, my Django backend is deployed on Render, and my MySQL-compatible database is hosted on TiDB Cloud. The frontend communicates with the backend through REST APIs, and the backend communicates with the database using Django ORM."

@@ -1,0 +1,834 @@
+# TaskFlow — Models Deep Dive (Notes)
+
+## 1. User Model — `accounts/models.py`
+
+**Your code:**
+```python
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+class User(AbstractUser):
+    email = models.EmailField(unique=True)
+```
+
+**What does it do?**
+
+You created a custom Django user model by extending `AbstractUser`.
+
+Django already provides fields such as:
+- `username`
+- `password`
+- `first_name`
+- `last_name`
+- `is_staff`
+- `is_active`
+- `is_superuser`
+
+You added one important field:
+```python
+email = models.EmailField(unique=True)
+```
+
+This makes email addresses unique. Two users cannot register with the same email address.
+
+**Interview answer:**
+
+> "I created a custom User model by inheriting Django's AbstractUser. It provides built-in authentication fields and functionality. I added a unique email field to prevent duplicate email registrations."
+
+**Important follow-up**
+
+*Does `unique=True` mean users automatically log in using email?*
+
+No. Not necessarily. `AbstractUser` uses `username` as its default login identifier. We need to inspect your authentication serializer, views, and settings to confirm how your application handles login.
+
+---
+
+## 2. Project Model — `projects/models.py`
+
+This is where your project management functionality begins.
+
+| Field | Purpose |
+|---|---|
+| `name` | Project name |
+| `description` | Project description |
+| `owner` | User who owns the project |
+| `members` | Users added to the project |
+| `created_at` | Project creation time |
+| `updated_at` | Last update time |
+
+### Understanding the relationships
+
+**A. ForeignKey — `owner`**
+```python
+owner = models.ForeignKey(
+    settings.AUTH_USER_MODEL,
+    on_delete=models.CASCADE,
+    related_name="owned_projects"
+)
+```
+
+This creates a many-to-one relationship.
+
+One user can own multiple projects, but each project has one owner.
+
+Example:
+- Nav owns TaskFlow.
+- Nav owns Employee Management.
+- Nav owns Inventory Management.
+
+All three projects can reference the same user.
+
+**B. ManyToManyField — `members`**
+```python
+members = models.ManyToManyField(
+    settings.AUTH_USER_MODEL,
+    related_name="projects",
+    blank=True
+)
+```
+
+This creates a many-to-many relationship.
+
+One project can have multiple members, and one user can participate in multiple projects.
+
+Django automatically creates an intermediate junction table to maintain these relationships.
+
+**C. Timestamps**
+```python
+created_at = models.DateTimeField(auto_now_add=True)
+updated_at = models.DateTimeField(auto_now=True)
+```
+
+- `auto_now_add=True`: Sets the creation timestamp once.
+- `auto_now=True`: Updates the timestamp whenever the model is saved.
+
+**D. `__str__()`**
+```python
+def __str__(self):
+    return self.name
+```
+
+Returns the project name when the model instance is displayed, such as in Django admin.
+
+---
+
+## 3. Task Model — `tasks/models.py`
+
+This is one of your most important models.
+
+| Field | Purpose |
+|---|---|
+| `title` | Task name |
+| `description` | Task details |
+| `project` | Project this task belongs to |
+| `created_by` | User who created the task |
+| `assignee` | User responsible for the task |
+| `priority` | LOW, MEDIUM or HIGH |
+| `status` | TODO, IN_PROGRESS or COMPLETED |
+| `due_date` | Task deadline |
+| `created_at` | Creation time |
+| `updated_at` | Last update time |
+
+**A. Project relationship**
+```python
+project = models.ForeignKey(
+    "projects.Project",
+    on_delete=models.CASCADE,
+    related_name="tasks"
+)
+```
+
+Each task belongs to one project.
+
+One project can contain multiple tasks.
+
+For example, TaskFlow project:
+- Create login page.
+- Implement authentication.
+- Build dashboard.
+- Add task assignment.
+
+**B. Created by**
+```python
+created_by = models.ForeignKey(
+    settings.AUTH_USER_MODEL,
+    on_delete=models.CASCADE,
+    related_name="created_tasks"
+)
+```
+
+Stores which user created the task.
+
+**C. Assignee**
+```python
+assignee = models.ForeignKey(
+    settings.AUTH_USER_MODEL,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name="assigned_tasks"
+)
+```
+
+This stores the user responsible for completing the task.
+
+Notice these two options:
+- `null=True`: Database allows a NULL value.
+- `blank=True`: Field can be left empty during validation.
+
+**Why `SET_NULL`?**
+
+Suppose a task is assigned to a member. That member's account is deleted. Instead of deleting the task, Django sets its assignee to NULL.
+
+The task remains in the project.
+
+**D. Priority choices**
+```python
+class Priority(models.TextChoices):
+    LOW = "LOW", "Low"
+    MEDIUM = "MEDIUM", "Medium"
+    HIGH = "HIGH", "High"
+```
+
+This provides predefined priority options.
+
+The database stores `LOW`, while Django can display it as `Low`.
+
+**E. Status choices**
+```python
+class Status(models.TextChoices):
+    TODO = "TODO", "To Do"
+    IN_PROGRESS = "IN_PROGRESS", "In Progress"
+    COMPLETED = "COMPLETED", "Completed"
+```
+
+Similarly, your task can have three statuses.
+
+The default is:
+```python
+default=Status.TODO
+```
+
+So a newly created task starts with `TODO` unless another valid value is supplied.
+
+---
+
+## 4. Activity Model — `core/models.py`
+
+This is your activity tracking model.
+
+It records actions performed within projects.
+
+| Field | Purpose |
+|---|---|
+| `project` | Project associated with activity |
+| `task` | Related task, if applicable |
+| `user` | User who performed the action |
+| `action` | Type of action |
+| `description` | Activity description |
+| `created_at` | When the action happened |
+
+For example:
+- Nav created a project.
+- A member was added.
+- A task was assigned.
+- A task status was changed.
+
+**Important relationships**
+```python
+project = models.ForeignKey(
+    "projects.Project",
+    on_delete=models.CASCADE,
+    related_name="activities"
+)
+```
+Deleting the project also deletes its activities.
+
+```python
+task = models.ForeignKey(
+    "tasks.Task",
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name="activities"
+)
+```
+Deleting a task does not delete its activity records. The task reference becomes NULL.
+
+```python
+user = models.ForeignKey(
+    settings.AUTH_USER_MODEL,
+    on_delete=models.SET_NULL,
+    null=True,
+    related_name="activities"
+)
+```
+Deleting a user does not delete the activity record. The user reference becomes NULL.
+
+**Meta ordering**
+```python
+class Meta:
+    ordering = ["-created_at"]
+```
+
+The minus sign means descending order.
+
+So the newest activities appear first.
+
+---
+
+## 5. Understand Your Complete Database Relationships
+
+How the models connect:
+
+```
+USER (Custom Django user)
+  │
+  ├── Owns ─────────────────▶ PROJECT (one owner · many members)
+  │                               │
+  │                               ├── Creates / gets assigned ─▶ TASK (belongs to one project)
+  │                               │
+  │                               └── Project activity reference ─▶ ACTIVITY
+  │
+  └── Task activity reference ──▶ ACTIVITY (tracks actions performed by users)
+```
+
+**Remember these relationships:**
+- User → Projects: one-to-many through `owner`.
+- User ↔ Projects: many-to-many through `members`.
+- Project → Tasks: one-to-many.
+- User → Created tasks: one-to-many.
+- User → Assigned tasks: one-to-many.
+- Project → Activities: one-to-many.
+- Task → Activities: one-to-many.
+------------------------------------------------------------------------------
+
+# TaskFlow — Django Models Interview Preparation
+
+**1. What is the difference between ForeignKey and ManyToManyField?**
+
+"ForeignKey represents a many-to-one relationship, where multiple records can reference one record in another table. ManyToManyField represents a many-to-many relationship, where multiple records from both tables can be associated with each other.
+
+In my TaskFlow project, I used ForeignKey for the project owner because one user can own multiple projects, but each project has only one owner.
+
+I used ManyToManyField for project members because one project can have multiple members, and one user can participate in multiple projects."
+
+---
+
+**2. Explain CASCADE, SET_NULL and PROTECT.**
+
+"These are Django's `on_delete` options that control what happens to related records when a referenced object is deleted.
+
+- **CASCADE:** Deletes the dependent records also.
+- **SET_NULL:** Keeps the dependent record but sets its reference to NULL.
+- **PROTECT:** Prevents deletion if related records exist.
+
+In my project, I used CASCADE for project ownership and task relationships, and SET_NULL for task assignees. I did not use PROTECT."
+
+---
+
+**3. What is AbstractUser? Why did you create a custom User model?**
+
+"AbstractUser is a built-in Django class that provides user authentication functionality and fields such as username, password, email, first name and last name.
+
+I extended AbstractUser to create my own custom User model. I added a unique email field to prevent users from registering with duplicate email addresses."
+
+---
+
+**4. What is the difference between auto_now and auto_now_add?**
+
+"Both are used for automatically managing date and time fields.
+
+- **auto_now_add:** Sets the timestamp only when a record is created.
+- **auto_now:** Updates the timestamp whenever the model instance is saved.
+
+In my project, I used `auto_now_add` for `created_at` and `auto_now` for `updated_at`."
+
+Example from your code:
+```python
+created_at = models.DateTimeField(auto_now_add=True)
+updated_at = models.DateTimeField(auto_now=True)
+```
+
+---
+
+**5. Why did you use TextChoices for task status and priority?**
+
+"I used Django's TextChoices to define predefined values for task status and priority. It helps maintain consistency and avoids arbitrary choices.
+
+For priority, I defined LOW, MEDIUM and HIGH. For status, I defined TODO, IN_PROGRESS and COMPLETED.
+
+I also provided default values so newly created tasks start with MEDIUM priority and TODO status."
+
+---
+
+**6. What happens when a project is deleted? What happens to its tasks?**
+
+"When a project is deleted, all its associated tasks are also deleted because I used a ForeignKey in the Task model with `on_delete=models.CASCADE`.
+
+However, the users assigned to those tasks are not deleted. Only the task records are removed."
+
+---
+
+**7. Why did you use separate created_by and assignee fields?**
+
+"I used two separate ForeignKey fields because creating a task and being responsible for completing it are different responsibilities.
+
+The `created_by` field stores the user who created the task, whereas the `assignee` field stores the user responsible for completing it.
+
+For example, one user can create a task and assign it to another user. I used SET_NULL for the assignee so that deleting an assigned user's account does not delete the task."
+
+---
+
+**8. Why did you use settings.AUTH_USER_MODEL?**
+
+"I used `settings.AUTH_USER_MODEL` because I created a custom User model by extending AbstractUser.
+
+Instead of directly referencing Django's default User model, it allows Django to reference the custom User model configured in my settings. This makes the relationships compatible with my custom authentication model."
+
+---
+
+**9. What is related_name in Django?**
+
+"`related_name` defines the reverse relationship name for accessing related objects from the other model.
+
+For example, in my Project model, I used `related_name='owned_projects'` for the owner field.
+
+It allows me to access all projects owned by a particular user using `user.owned_projects.all()`.
+
+Similarly, I can access all tasks belonging to a project using `project.tasks.all()`."
+
+---
+
+**10. What is the difference between null=True and blank=True?**
+
+"`null=True` allows a field to store NULL in the database, whereas `blank=True` allows the field to be left empty during validation.
+
+In my Task model, I used both for the assignee field because a task can be created without assigning it to anyone."
+
+> **Remember:**
+> - `null=True` → Database.
+> - `blank=True` → Validation.
+
+---
+
+**11. What is the purpose of Meta and ordering?**
+
+"Meta is an inner class in Django models used to define model-level options.
+
+In my Activity model, I used `ordering = ['-created_at']` to display the latest activities first.
+
+The minus sign indicates descending order."
+
+Your actual code:
+```python
+class Meta:
+    ordering = ["-created_at"]
+```
+
+---
+
+**12. Why did you use __str__() in your models?**
+
+"`__str__()` is a special Python method that returns a readable string representation of a model object.
+
+I used it to display meaningful information instead of generic object representations.
+
+For example, in my Project model, it returns the project name, and in my Task model, it returns the task title. This is particularly useful in Django admin."
+
+---
+
+## Final Revision Sheet
+
+| Concept | Remember This |
+|---|---|
+| ForeignKey | Many-to-one |
+| ManyToManyField | Many-to-many |
+| CASCADE | Delete related records |
+| SET_NULL | Preserve record, clear reference |
+| PROTECT | Prevent deletion |
+| AbstractUser | Built-in authentication base |
+| auto_now_add | Set once on creation |
+| auto_now | Update on save |
+| TextChoices | Predefined field choices |
+| created_by | Task creator |
+| assignee | Person responsible |
+| AUTH_USER_MODEL | Reference custom user |
+| related_name | Reverse relationship |
+| null=True | Database NULL |
+| blank=True | Empty validation allowed |
+| Meta | Model-level options |
+| ordering | Default sorting |
+| __str__ | Readable object representation |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

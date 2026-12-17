@@ -1,1 +1,760 @@
+# PBAC — Understanding your implementation
 
+## First, understand the basic idea
+
+### What is PBAC?
+
+Policy-Based Access Control is an authorization approach where access decisions are made using predefined policies and conditions.
+
+In your TaskFlow project, you have separated the rules from the Python logic:
+
+```
+policies.json
+        ↓
+Defines who can perform which actions
+        ↓
+permissions.py
+        ↓
+Loads policies and evaluates conditions
+        ↓
+authorize()
+        ↓
+Returns True or False
+        ↓
+Django views
+        ↓
+Allow the action or raise PermissionDenied
+```
+
+---
+
+# File 1: `backend/core/permissions.py`
+
+This is the main engine of your PBAC system.
+
+## 1. Imports and policy file
+
+```python
+import json
+from pathlib import Path
+
+POLICY_FILE = Path(__file__).with_name("policies.json")
+```
+
+- `json` is used to read the JSON policy file.
+- `Path` helps work with filesystem paths.
+- `__file__` represents the current Python file's path.
+- `with_name("policies.json")` locates the policy file in the same directory.
+
+So Python knows where to find your `policies.json`.
+
+## 2. `SUPPORTED_CONDITIONS`
+
+```python
+SUPPORTED_CONDITIONS = {
+    "user_is_owner",
+    "user_is_member",
+    "user_is_project_owner",
+    "user_is_project_member",
+    "user_is_creator",
+    "user_is_assignee",
+    "task_is_todo",
+    "task_has_assignee",
+    "task_has_title",
+    "task_has_description",
+}
+```
+
+This is a Python set containing all the conditions your PBAC evaluator knows how to check.
+
+For example:
+
+- `user_is_owner`: Is the current user the project owner?
+- `user_is_member`: Is the user a project member?
+- `user_is_assignee`: Is the user assigned to this task?
+- `task_has_assignee`: Does the task have an assignee?
+- `task_has_title`: Does the task have a non-empty title?
+
+These names are used in `policies.json`.
+
+> **Important:** These are supported conditions, not necessarily conditions used by every current policy.
+
+## 3. `load_policies()`
+
+Your code:
+
+```python
+def load_policies():
+    with POLICY_FILE.open("r", encoding="utf-8") as file:
+        return json.load(file)
+```
+
+This function reads the JSON policy file.
+
+Step by step:
+
+1. Opens `policies.json` in read mode.
+2. Uses UTF-8 encoding.
+3. `json.load()` converts the JSON contents into a Python dictionary.
+4. Returns that dictionary.
+
+For example, this JSON:
+
+```json
+{
+    "delete_task": {
+        "all": [
+            "user_is_project_owner"
+        ]
+    }
+}
+```
+
+becomes a Python dictionary that your application can evaluate.
+
+## 4. `validate_policies()`
+
+This function checks whether your policy definitions are correctly structured.
+
+```python
+def validate_policies():
+    policies = load_policies()
+```
+
+First, it loads the policies.
+
+Then it checks:
+
+**Check 1: Policy must be a dictionary**
+
+```python
+if not isinstance(policy, dict):
+    raise ValueError(...)
+```
+
+**Check 2: Exactly one of `all` or `any` must exist**
+
+```python
+if len(policy) != 1 or not (
+    "all" in policy or "any" in policy
+):
+    raise ValueError(...)
+```
+
+**Check 3: Conditions must be a non-empty list**
+
+```python
+if not isinstance(conditions, list) or not conditions:
+    raise ValueError(...)
+```
+
+**Check 4: Every condition must be supported**
+
+```python
+if condition not in SUPPORTED_CONDITIONS:
+    raise ValueError(...)
+```
+
+If everything is valid, it returns:
+
+```python
+return True
+```
+
+**Why is this useful?**
+
+It catches mistakes in policy definitions, such as misspelled condition names or incorrectly structured policies.
+
+> **One detail to remember from your implementation:** `validate_policies()` is defined separately. Your current `authorize()` function does not call it automatically.
+
+## 5. `evaluate_condition()`
+
+**Very important**
+
+This function checks one individual condition against a user and a resource.
+
+```python
+def evaluate_condition(condition, user, resource):
+```
+
+It receives three arguments:
+
+| Argument | Meaning |
+|---|---|
+| `condition` | Condition to evaluate |
+| `user` | Currently authenticated user |
+| `resource` | Project or task being accessed |
+
+Let's understand each condition in your code.
+
+### A. Project ownership
+
+```python
+if condition == "user_is_owner":
+    return getattr(resource, "owner_id", None) == user.id
+```
+
+Checks whether the user owns the resource.
+
+Example: Nav owns TaskFlow project.
+
+It compares the resource's owner ID with the logged-in user's ID.
+
+`getattr()` safely retrieves the attribute or returns `None` if it does not exist.
+
+### B. Project membership
+
+```python
+if condition == "user_is_member":
+    return resource.members.filter(id=user.id).exists()
+```
+
+Checks whether the user belongs to the project's members.
+
+`.exists()` returns `True` if the user is found, otherwise `False`.
+
+### C. Project owner of a task
+
+```python
+if condition == "user_is_project_owner":
+    return resource.project.owner_id == user.id
+```
+
+Here, the resource is a Task.
+
+The code follows the Task's project relationship and checks whether the current user owns that project.
+
+### D. Project member of a task
+
+```python
+if condition == "user_is_project_member":
+    return resource.project.members.filter(id=user.id).exists()
+```
+
+Checks whether the user belongs to the project associated with the task.
+
+### E. Task creator
+
+```python
+if condition == "user_is_creator":
+    return resource.created_by_id == user.id
+```
+
+Checks whether the user created the task.
+
+### F. Task assignee
+
+```python
+if condition == "user_is_assignee":
+    return resource.assignee_id == user.id
+```
+
+Checks whether the user is assigned to the task.
+
+### G. Task status
+
+```python
+if condition == "task_is_todo":
+    return resource.status == "TODO"
+```
+
+Checks whether the task's current status is TODO.
+
+### H. Task has an assignee
+
+```python
+if condition == "task_has_assignee":
+    return resource.assignee_id is not None
+```
+
+Checks whether someone is assigned to the task.
+
+### I. Task has a title
+
+```python
+if condition == "task_has_title":
+    return bool(resource.title and resource.title.strip())
+```
+
+Checks whether the title exists and isn't just whitespace.
+
+### J. Task has a description
+
+```python
+if condition == "task_has_description":
+    return bool(resource.description and resource.description.strip())
+```
+
+Checks whether the description exists and isn't just whitespace.
+
+Finally:
+
+```python
+return False
+```
+
+If a condition is not recognized by the evaluator, it returns `False`.
+
+## 6. `authorize()` — the main decision-maker
+
+This is the most important function.
+
+```python
+def authorize(user, action, resource):
+```
+
+It receives:
+
+- User requesting an action.
+- Action they want to perform.
+- Resource they want to access.
+
+### Step 1: Check authentication
+
+```python
+if not user or not user.is_authenticated:
+    return False
+```
+
+Unauthenticated users are denied.
+
+### Step 2: Load the policy
+
+```python
+policy = load_policies().get(action)
+
+if not policy:
+    return False
+```
+
+It loads the policy corresponding to the requested action.
+
+For example:
+
+```python
+authorize(user, "delete_task", task)
+```
+
+It retrieves the `delete_task` policy.
+
+If no matching policy exists, access is denied.
+
+This is called **deny by default**.
+
+### Step 3: Evaluate ALL conditions
+
+```python
+if "all" in policy:
+    return all(
+        evaluate_condition(condition, user, resource)
+        for condition in policy["all"]
+    )
+```
+
+`all()` returns `True` only when every condition is `True`.
+
+Example:
+
+```json
+{
+    "complete_task": {
+        "all": [
+            "task_has_title",
+            "task_has_description"
+        ]
+    }
+}
+```
+
+Both conditions must pass.
+
+### Step 4: Evaluate ANY conditions
+
+```python
+if "any" in policy:
+    return any(
+        evaluate_condition(condition, user, resource)
+        for condition in policy["any"]
+    )
+```
+
+`any()` returns `True` when at least one condition is `True`.
+
+Example:
+
+```json
+{
+    "create_task": {
+        "any": [
+            "user_is_owner",
+            "user_is_member"
+        ]
+    }
+}
+```
+
+Either being the owner or being a member is sufficient.
+
+---
+
+# File 2: `backend/core/policies.json`
+
+This file contains your actual authorization rules.
+
+Let's understand every policy.
+
+| Action | Condition | Who can perform it? |
+|---|---|---|
+| `view_project` | ANY owner/member | Owner or member |
+| `update_project` | ALL owner | Owner only |
+| `delete_project` | ALL owner | Owner only |
+| `create_task` | ANY owner/member | Owner or member |
+| `update_task` | ANY project owner/member | Owner or member |
+| `delete_task` | ALL project owner | Owner only |
+| `complete_task` | ALL title/description | Task must have both |
+
+## Important examples
+
+### Project update
+
+```json
+"update_project": {
+    "all": [
+        "user_is_owner"
+    ]
+}
+```
+
+Only the project owner can update project details.
+
+### Task update
+
+```json
+"update_task": {
+    "any": [
+        "user_is_project_owner",
+        "user_is_project_member"
+    ]
+}
+```
+
+Either the project owner or a project member can update tasks.
+
+### Task deletion
+
+```json
+"delete_task": {
+    "all": [
+        "user_is_project_owner"
+    ]
+}
+```
+
+Only the project owner can delete tasks.
+
+### Task completion
+
+```json
+"complete_task": {
+    "all": [
+        "task_has_title",
+        "task_has_description"
+    ]
+}
+```
+
+The task must have a title and description.
+
+## Important code detail
+
+Your task view's error message says:
+
+```
+A task needs an assignee, title and description before it can be completed.
+```
+
+But your actual `complete_task` policy checks only title and description. It does not require an assignee.
+
+Also, the supported `task_has_assignee` condition is not currently used in this policy. So don't claim that your current policy enforces an assignee requirement.
+
+---
+
+# File 3: `backend/core/utils.py`
+
+This file contains your activity logging helper.
+
+Your code:
+
+```python
+from .models import Activity
+
+
+def log_activity(project, user, action, description, task=None):
+    Activity.objects.create(
+        project=project,
+        task=task,
+        user=user,
+        action=action,
+        description=description
+    )
+```
+
+Understand it:
+
+- `project`: Project related to the activity.
+- `user`: User who performed the action.
+- `action`: Name of the action.
+- `description`: Human-readable explanation.
+- `task=None`: Optional task associated with the action.
+
+`Activity.objects.create()` directly creates and saves an Activity database record.
+
+For example, when a user creates a task, your TaskViewSet calls:
+
+```python
+log_activity(
+    project,
+    self.request.user,
+    "TASK_CREATED",
+    f"Created task '{task.title}'",
+    task
+)
+```
+
+This records who created the task, which project it belongs to and what happened.
+
+One useful detail: when a task is deleted, your Activity model uses `SET_NULL` for its task reference. Therefore, its activity record can remain even after its task is deleted.
+
+---
+
+# 4. Understand the actual TaskFlow permissions
+
+Let's combine your code and policies.
+
+| Operation | Owner | Member |
+|---|---|---|
+| Create project | Yes | No |
+| Update project details | Yes | No |
+| Delete project | Yes | No |
+| Add/remove project members | Yes | No |
+| Create task | Yes | Yes |
+| Update task | Yes | Yes |
+| Delete task | Yes | No |
+| Complete task | Yes, subject to policy conditions | Yes, subject to policy conditions |
+
+Notice that your `complete_task` policy currently checks title and description, not the user's role or assignment.
+
+# 5. One important implementation detail
+
+Your PBAC functions are not automatically applied everywhere.
+
+For example, your TaskViewSet calls `authorize()` in the creation, update and delete hooks. The project views also call it for protected operations.
+
+However, project and task visibility are currently implemented directly using queryset filtering in `get_queryset()`. Although you have a `view_project` policy in the JSON, the supplied view code doesn't call `authorize()` for that action.
+
+This is worth understanding because an interviewer may ask where exactly PBAC is enforced.
+
+## All 3 PBAC files covered
+
+### Concepts to understand
+
+1. What is PBAC?
+2. Difference between PBAC and RBAC.
+3. Why keep policies in JSON instead of hardcoding every condition?
+4. Difference between `all` and `any`.
+5. How does `authorize()` work?
+6. What happens when no policy exists?
+7. How do you prevent unauthorized task deletion?
+8. What happens when a member tries to update a project?
+9. What is deny by default?
+10. What is the difference between validation and authorization?
+
+---
+
+# TaskFlow — PBAC interview questions and answers
+
+## 1. What is PBAC?
+
+**Answer:**
+
+> "PBAC stands for Policy-Based Access Control. It is an authorization approach where access permissions are managed through predefined policies and conditions.
+>
+> In my TaskFlow project, I implemented a centralized PBAC system using a JSON file to define policies and a Python file to evaluate those policies.
+>
+> For example, project owners can delete tasks, whereas project members cannot."
+
+## 2. What is the difference between PBAC and RBAC?
+
+**Answer:**
+
+> "RBAC stands for Role-Based Access Control. It grants permissions based on predefined roles such as admin, manager or member.
+>
+> PBAC evaluates predefined policies and conditions to decide whether a user can perform an action.
+>
+> In my TaskFlow project, I used PBAC to check conditions such as whether the user is a project owner or member before allowing an operation."
+
+| RBAC | PBAC |
+|---|---|
+| Permissions based on roles | Permissions based on policies and conditions |
+| Role-oriented | Rule-oriented |
+| Example: Admin can delete | Example: Only project owner can delete |
+
+## 3. Why did you keep policies in JSON instead of hardcoding them in Python?
+
+**Answer:**
+
+> "I separated the authorization rules from the Python implementation to make permission management easier.
+>
+> I defined policies in policies.json and implemented the evaluation logic in permissions.py.
+>
+> This allows me to modify policy rules without changing the main evaluation logic, provided the conditions are already supported by the Python evaluator."
+
+## 4. What is the difference between `all` and `any` in your policies?
+
+**Answer:**
+
+> "all means every condition must be satisfied for the action to be allowed, whereas any means at least one condition must be satisfied.
+>
+> For example, when creating a task, either the project owner or a project member can perform the operation, so I used any.
+>
+> For deleting a task, the user must be the project owner, so I used all."
+
+**Example:**
+
+```json
+"create_task": {
+    "any": [
+        "user_is_owner",
+        "user_is_member"
+    ]
+}
+```
+
+```json
+"delete_task": {
+    "all": [
+        "user_is_project_owner"
+    ]
+}
+```
+
+## 5. How does your `authorize()` function work?
+
+**Answer:**
+
+> "My authorize function takes three arguments: the current user, the action they want to perform and the resource they want to access.
+>
+> First, it checks whether the user is authenticated. Then it loads the policy associated with the requested action.
+>
+> Next, it evaluates the conditions using the evaluate_condition function.
+>
+> If the policy uses all, every condition must pass. If it uses any, at least one condition must pass.
+>
+> Finally, it returns True or False depending on whether the policy is satisfied."
+
+## 6. What happens when a policy does not exist?
+
+**Answer:**
+
+> "In my implementation, if a requested action does not have a corresponding policy in the JSON file, the authorize function returns False.
+>
+> This follows the deny-by-default approach, which means access is denied unless an explicit policy allows the action."
+
+Your actual code:
+
+```python
+policy = load_policies().get(action)
+
+if not policy:
+    return False
+```
+
+## 7. How do you prevent members from deleting tasks?
+
+**Answer:**
+
+> "I implemented this using centralized PBAC authorization.
+>
+> In my policies.json, the delete_task action requires the user_is_project_owner condition.
+>
+> When someone tries to delete a task, the perform_destroy method in TaskViewSet calls the authorize function.
+>
+> If the user is not the project owner, the authorization check returns False and Django raises PermissionDenied with an HTTP 403 response."
+
+## 8. What happens when a member tries to update project details?
+
+**Answer:**
+
+> "In my project, only the project owner is allowed to update project details.
+>
+> When an update request comes in, the perform_update method retrieves the project and calls authorize with the update_project action.
+>
+> The corresponding policy checks whether the current user is the project owner.
+>
+> If the user is a member but not the owner, authorization fails and the backend returns HTTP 403 Forbidden."
+
+## 9. What is deny by default?
+
+**Answer:**
+
+> "Deny by default is a security principle where access is rejected unless an explicit policy grants permission.
+>
+> In my PBAC implementation, if the user is unauthenticated, the requested policy does not exist or the required conditions fail, the authorize function returns False."
+
+## 10. What is the difference between validation and authorization?
+
+**Answer:**
+
+> "Validation checks whether the submitted data is correct and follows the application's business rules.
+>
+> Authorization checks whether the current user has permission to perform a particular action.
+>
+> For example, in my TaskFlow project, the TaskSerializer validates whether the assigned user belongs to the project.
+>
+> My PBAC system checks whether the current user is authorized to create, update or delete that task."
+
+---
+
+## Important: Three cross-questions they may ask
+
+These are particularly important because they relate to your actual implementation.
+
+### Q1. Where exactly did you integrate PBAC in your project?
+
+**Answer:**
+
+> "I integrated the centralized authorize function into my project and task views. For example, I call it in perform_update and perform_destroy to check permissions before saving changes or deleting records."
+
+### Q2. Why should permission checks happen in the backend instead of just hiding buttons in React?
+
+**Answer:**
+
+> "Frontend restrictions are not sufficient because users can directly call APIs without using the UI. Therefore, I enforce authorization in the backend before performing protected operations."
+
+### Q3. Does your current completion policy require an assignee?
+
+**Answer:**
+
+> "My current completion policy checks whether the task has a valid title and description. Although I have a task_has_assignee condition available in my evaluator, I have not included it in the current complete_task policy."
+
+This last answer is important. Don't claim otherwise.
+
+---
+
+## Final PBAC revision sheet
+
+| Concept | Remember |
+|---|---|
+| PBAC | Policy-Based Access Control |
+| RBAC | Role-Based Access Control |
+| `policies.json` | Defines authorization rules |
+| `permissions.py` | Evaluates rules |
+| `load_policies()` | Reads JSON policies |
+| `validate_policies()` | Checks policy structure |
+| `evaluate_condition()` | Evaluates individual conditions |
+| `authorize()` | Makes authorization decision |
+| `all` | Every condition must pass |
+| `any` | At least one condition must pass |
+| Deny by default | No matching permission means denied |
+| `PermissionDenied` | HTTP 403 |
+| `log_activity()` | Records application actions |

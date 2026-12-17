@@ -1,0 +1,264 @@
+DJANGO URL ROUTING — TASKFLOW
+
+You have five URL configuration files:
+1. config/urls.py
+2. accounts/urls.py
+3. projects/urls.py
+4. tasks/urls.py
+5. core/urls.py
+
+==================================================================
+
+1. MAIN URL CONFIGURATION — config/urls.py
+
+Your code:
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/auth/", include("accounts.urls")),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/projects/", include("projects.urls")),
+    path("api/tasks/", include("tasks.urls")),
+    path("api/", include("core.urls")),
+]
+
+This is the main URL configuration of your Django project. It connects incoming URLs to different Django applications.
+
+Understand these three important concepts:
+
+A. path() — defines a URL pattern and connects it to a view or another URL configuration.
+
+B. include() — allows you to include URL patterns from another Django application.
+Example: path("api/projects/", include("projects.urls")) means Django forwards matching requests to projects/urls.py.
+
+C. API documentation
+path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"))
+This provides Swagger UI documentation for your APIs.
+
+==================================================================
+
+2. ACCOUNTS URLS — accounts/urls.py
+
+Your code:
+
+urlpatterns = [
+    path("register/", RegisterView.as_view()),
+    path("login/", TokenObtainPairView.as_view()),
+    path("refresh/", TokenRefreshView.as_view()),
+    path("logout/", LogoutView.as_view()),
+]
+
+This file handles authentication-related endpoints:
+
+POST /api/auth/register/ — Register user
+POST /api/auth/login/ — Obtain JWT tokens
+POST /api/auth/refresh/ — Obtain a new access token
+POST /api/auth/logout/ — Blacklist refresh token
+
+Important concepts:
+
+as_view() — your views are class-based views. as_view() converts a class-based view into a callable that Django's URL dispatcher can execute.
+
+TokenObtainPairView — provided by SimpleJWT. It authenticates the user and returns access and refresh tokens.
+
+TokenRefreshView — provided by SimpleJWT. It accepts a refresh token and returns a new access token, subject to token validity and your JWT configuration.
+
+==================================================================
+
+3. PROJECTS URLS — projects/urls.py
+
+Your code:
+
+from rest_framework.routers import DefaultRouter
+router = DefaultRouter()
+router.register("", ProjectViewSet, basename="project")
+
+What is a router? A DRF router automatically generates URL patterns for a ViewSet. You don't need to manually define separate URLs for every CRUD operation.
+
+Your ProjectViewSet gets these endpoints:
+GET /api/projects/ — List projects
+POST /api/projects/ — Create project
+GET /api/projects/{id}/ — Retrieve project
+PUT/PATCH /api/projects/{id}/ — Update project
+DELETE /api/projects/{id}/ — Delete project
+
+Custom member endpoints:
+
+You also defined:
+
+path(
+    "<int:pk>/members/",
+    ProjectMemberView.as_view(),
+    name="project-members")
+
+This handles adding a member.
+
+path(
+    "<int:pk>/members/<int:user_id>/",
+    ProjectMemberView.as_view(),
+    name="project-member-remove")
+
+This handles removing a member.
+
+POST /api/projects/3/members/ — Add member
+DELETE /api/projects/3/members/5/ — Remove user ID 5
+
+<int:pk> captures the project ID, while <int:user_id> captures the member's user ID.
+
+==================================================================
+
+4. TASKS URLS — tasks/urls.py
+
+Your code:
+
+router = DefaultRouter()
+router.register("", TaskViewSet, basename="task")
+urlpatterns = [
+    path("", include(router.urls)),
+]
+
+Here, you use another DefaultRouter to generate CRUD endpoints for TaskViewSet.
+
+GET /api/tasks/ — List tasks
+POST /api/tasks/ — Create task
+GET /api/tasks/{id}/ — Retrieve task
+PUT/PATCH /api/tasks/{id}/ — Update task
+DELETE /api/tasks/{id}/ — Delete task
+
+The router automatically maps HTTP methods to the appropriate ViewSet actions.
+
+==================================================================
+
+5. CORE URLS — core/urls.py
+
+Your code:
+
+urlpatterns = [
+    path(
+        "projects/<int:project_id>/activities/",
+        ProjectActivityListView.as_view(),
+        name="project-activities"
+    ),
+]
+
+This defines your custom activity endpoint:
+GET /api/projects/3/activities/ — Retrieve activity history for project 3
+
+The request reaches ProjectActivityListView, which retrieves activities associated with the specified project and visible to its owner or members.
+
+==================================================================
+
+6. COMPLETE URL ROUTING FLOW
+
+React frontend (sends API request through Axios)
+  -> config/urls.py (main URL dispatcher)
+     -> accounts/urls.py (authentication)
+     -> projects/urls.py (projects and members)
+     -> tasks/urls.py (task operations)
+     -> core/urls.py (activity history)
+  -> Corresponding Django views
+
+==================================================================
+
+7. URL ROUTING CONCEPTS TO REMEMBER
+
+urlpatterns = list of URL patterns
+path() = defines URL pattern
+include() = includes another URL configuration
+as_view() = converts class-based view into callable
+DefaultRouter = automatically generates ViewSet routes
+router.register() = registers a ViewSet
+basename = sets the base name for router-generated URLs
+<int:pk> = captures integer URL parameter
+APIView = custom API view
+name = names a URL pattern
+
+==================================================================
+==================================================================
+
+DJANGO URL ROUTING — INTERVIEW QUESTIONS AND ANSWERS
+
+1. What is URL routing in Django?
+
+"URL routing is the process of mapping incoming HTTP requests to the appropriate Django views. In my TaskFlow project, I configured URL patterns to connect different API endpoints to their respective views, such as authentication, projects, tasks and activities."
+
+----------------------------------------------------------------
+
+2. What is the difference between path() and include()?
+
+"path() is used to define a URL pattern and connect it to a view or another URL configuration.
+
+include() is used to include URL patterns from another Django application.
+
+In my project, I used include() in the main config/urls.py to connect accounts, projects, tasks and core URL configurations."
+
+Example:
+path("api/projects/", include("projects.urls"))
+
+----------------------------------------------------------------
+
+3. What is a DRF router?
+
+"A router in Django REST Framework automatically generates URL patterns for ViewSets. Instead of manually defining separate URLs for GET, POST, PUT, PATCH and DELETE operations, we can register a ViewSet with a router."
+
+----------------------------------------------------------------
+
+4. Why did you use DefaultRouter?
+
+"I used DefaultRouter because it automatically generates the standard CRUD endpoints for my ProjectViewSet and TaskViewSet. It also provides an API root endpoint that lists the available registered routes, reducing manual URL configuration."
+
+Your code:
+router = DefaultRouter()
+router.register("", ProjectViewSet, basename="project")
+
+----------------------------------------------------------------
+
+5. What is the purpose of as_view()?
+
+"as_view() converts a class-based view into a callable that Django can use in URL routing. I used it for views such as RegisterView, LogoutView and ProjectMemberView."
+
+Example:
+path("register/", RegisterView.as_view())
+
+----------------------------------------------------------------
+
+6. How does a request reach the correct Django view?
+
+"When React sends an API request through Axios, the request reaches Django's main URL configuration in config/urls.py. Django matches the requested URL with the configured URL patterns. Using include(), it forwards the request to the corresponding app-level URL file, which maps it to the appropriate view. The view then processes the request and returns a response."
+
+----------------------------------------------------------------
+
+7. What is the purpose of TokenObtainPairView?
+
+"TokenObtainPairView is provided by Django REST Framework SimpleJWT. It accepts the user's login credentials, authenticates the user and returns two JWT tokens: an access token and a refresh token. In my TaskFlow project, I used it for the login endpoint."
+
+Your URL:
+path("login/", TokenObtainPairView.as_view())
+
+----------------------------------------------------------------
+
+8. How did you define custom project member endpoints?
+
+"In my projects/urls.py, I created custom URL patterns using ProjectMemberView.
+
+I used a POST endpoint to add a project member and a DELETE endpoint to remove a member.
+
+For adding, I pass the project ID in the URL and the member's username in the request body. For removing, I pass both the project ID and user ID in the URL."
+
+Your endpoints:
+Add member — POST /api/projects/3/members/
+Remove member — DELETE /api/projects/3/members/5/
+
+==================================================================
+
+QUICK REVISION SHEET
+
+URL routing = maps URLs to views
+path() = defines URL pattern
+include() = includes app URLs
+DRF Router = automatically generates routes
+DefaultRouter = CRUD routes + API root
+as_view() = class-based view to callable
+TokenObtainPairView = generates JWT token pair
+Custom endpoints = add/remove project members
